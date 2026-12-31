@@ -86,7 +86,7 @@ class _SubstitutionsState extends State<_Substitutions> {
       if (items.isEmpty) return const SizedBox.shrink();
       return Panel(
         children: [
-          Semantics(header: true, child: Text('보강', style: Fonts.t6Bold)),
+          Semantics(header: true, child: Text('대강', style: Fonts.t6Bold)),
           for (final item in items)
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,

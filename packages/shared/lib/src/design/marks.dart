@@ -7,7 +7,7 @@ enum BadgeTone {
   neutral(Palette.neutralWeak, Palette.fgMuted),
   brand(Palette.brandWeak, Palette.fgBrandContrast),
 
-  /// 교체나 보강으로 바뀐 수업.
+  /// 교체나 대강으로 바뀐 수업.
   changed(Palette.fgBrand, Palette.white),
   warning(Palette.warningWeak, Palette.fgWarningContrast),
   informative(Palette.informativeWeak, Palette.fgInformativeContrast),

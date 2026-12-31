@@ -12,7 +12,7 @@ const _views = {Whose.schoolClass: '학급', Whose.teacher: '교사', Whose.room
 /// 값과 이름. 학급의 값은 "1-2", 교사와 교실의 값은 id이다.
 Map<String, String> _optionsOf(Directory directory, Whose whose) =>
     switch (whose) {
-      Whose.schoolClass => {
+      Whose.schoolClass || Whose.student => {
         for (final (:grade, :number) in directory.classes)
           '$grade-$number': '$grade학년 $number반',
       },
@@ -28,7 +28,7 @@ Map<String, String> _targetOf(Whose whose, String value) {
       return {'teacherId': value};
     case Whose.room:
       return {'roomId': value};
-    case Whose.schoolClass:
+    case Whose.schoolClass || Whose.student:
       final [grade, number] = value.split('-');
       return {'grade': grade, 'number': number};
   }
@@ -82,7 +82,7 @@ class _SchoolTimetableState extends State<SchoolTimetable> {
         frame: widget.frame,
         heading: '학교 시간표',
         guide: _session.me.admin
-            ? '시간표 편성, 보강, 학교 설정은 PC의 교사용 앱에서 할 수 있어요.'
+            ? '시간표 편성, 대강, 학교 설정은 PC의 교사용 앱에서 할 수 있어요.'
             : null,
         name: _whose == Whose.teacher && name.isNotEmpty ? '$name 선생님' : name,
         whose: _whose,
