@@ -48,10 +48,11 @@ const _answers = 'teacher-answer:';
 
 /// 교사용 앱의 상태.
 class Teacher extends ChangeNotifier {
-  Teacher(this._store, this._api);
+  Teacher(this._store, this._api, this.push);
 
   final Store _store;
   final TeacherApi _api;
+  final Push push;
   Phase _phase = const Checking();
 
   Phase get phase => _phase;
@@ -62,6 +63,14 @@ class Teacher extends ChangeNotifier {
   void _show(Phase next) {
     if (_phase case SignedIn(:final session)) session.dispose();
     _phase = next;
+    // 로그인이 끝나면 서버는 등록을 지우지만, 연결이 끊겼을 수 있으므로 휴대폰에서도 없앤다.
+    switch (next) {
+      case SignedIn(:final session):
+        push.connect(session.saveDevice);
+      case SignedOut():
+        push.disconnect().ignore();
+      case Checking() || PasswordNeeded() || Stuck():
+    }
     notifyListeners();
   }
 
@@ -165,6 +174,7 @@ class Teacher extends ChangeNotifier {
   @override
   void dispose() {
     if (_phase case SignedIn(:final session)) session.dispose();
+    push.dispose();
     super.dispose();
   }
 }
@@ -200,9 +210,22 @@ class Session {
       return await _guard(_api.request(method, path, body: body));
     } finally {
       // 거절됐으면 그사이 바뀐 것이 있을 수 있으므로 그때도 새로 받는다.
-      await Future.wait([for (final query in _open.toList()) query.refresh()]);
+      await refreshAll();
     }
   }
+
+  /// 이 로그인으로 푸시 알림을 받는다. 로그아웃하면 서버가 등록을 지운다.
+  Future<void> saveDevice(String address, PushWanted wanted) => _guard(
+    _api.request(
+      'PUT',
+      '/teacher/device',
+      body: {'address': address, 'timetable': wanted.timetable},
+    ),
+  );
+
+  /// 열려 있는 자료를 모두 새로 받는다.
+  Future<void> refreshAll() =>
+      Future.wait([for (final query in _open.toList()) query.refresh()]);
 
   Future<Object?> _get(String path, Map<String, String> query) =>
       _guard(_api.request('GET', path, query: query));

@@ -1,0 +1,18 @@
+<!-- 알림에 쓰는 한 가지 색의 앱 아이콘. 그림은 tool/icons.py와 같다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="704"
+    android:viewportHeight="704">
+    <path
+        android:fillColor="#80FFFFFF"
+        android:pathData="M80,36h100a44,44 0 0 1 44,44v100a44,44 0 0 1 -44,44h-100a44,44 0 0 1 -44,-44v-100a44,44 0 0 1 44,-44zM302,36h100a44,44 0 0 1 44,44v100a44,44 0 0 1 -44,44h-100a44,44 0 0 1 -44,-44v-100a44,44 0 0 1 44,-44zM80,258h100a44,44 0 0 1 44,44v100a44,44 0 0 1 -44,44h-100a44,44 0 0 1 -44,-44v-100a44,44 0 0 1 44,-44zM524,258h100a44,44 0 0 1 44,44v100a44,44 0 0 1 -44,44h-100a44,44 0 0 1 -44,-44v-100a44,44 0 0 1 44,-44zM80,480h100a44,44 0 0 1 44,44v100a44,44 0 0 1 -44,44h-100a44,44 0 0 1 -44,-44v-100a44,44 0 0 1 44,-44zM302,480h100a44,44 0 0 1 44,44v100a44,44 0 0 1 -44,44h-100a44,44 0 0 1 -44,-44v-100a44,44 0 0 1 44,-44zM524,480h100a44,44 0 0 1 44,44v100a44,44 0 0 1 -44,44h-100a44,44 0 0 1 -44,-44v-100a44,44 0 0 1 44,-44z" />
+    <group
+        android:pivotX="417"
+        android:pivotY="265"
+        android:rotation="10">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M348,140h138a56,56 0 0 1 56,56v138a56,56 0 0 1 -56,56h-138a56,56 0 0 1 -56,-56v-138a56,56 0 0 1 56,-56z" />
+    </group>
+</vector>

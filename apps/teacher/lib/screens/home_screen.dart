@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:shared/shared.dart';
 
@@ -35,6 +37,48 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   late final Session _session = TeacherScope.session(context);
   _Menu? _picked;
+
+  /// 알림에서 연 날. 같은 날을 다시 열어도 화면을 새로 만들도록 몇 번째인지도 센다.
+  ({String date, int visit})? _start;
+  int _visits = 0;
+  late final Push _push = TeacherScope.of(context).push;
+  late final StreamSubscription<PushMessage> _received;
+
+  @override
+  void initState() {
+    super.initState();
+    _received = _push.received.listen((message) => _tell(message).ignore());
+    _push.addListener(_follow);
+    // 앱을 켠 알림이 있으면 첫 화면을 그린 뒤에 연다.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _follow());
+  }
+
+  @override
+  void dispose() {
+    _push.removeListener(_follow);
+    _received.cancel().ignore();
+    super.dispose();
+  }
+
+  /// 앱을 보고 있을 때 온 알림. 화면을 새로 고치고 제목만 알린다.
+  Future<void> _tell(PushMessage message) async {
+    await _session.refreshAll();
+    if (mounted) showToast(context, message.title);
+  }
+
+  /// 누른 알림의 화면을 연다. 쓰던 내용이 있으면 옮기지 않는다.
+  void _follow() {
+    if (!mounted) return;
+    final message = _push.take();
+    if (message == null) return;
+    if (!closeScreens(context)) return showToast(context, message.title);
+    final date = message.date;
+    final asking = message.place == PushPlace.requests;
+    if (!asking && date != null) {
+      setState(() => _start = (date: date, visit: ++_visits));
+    }
+    _open(asking ? _Menu.request : _Menu.mine);
+  }
 
   void _open(_Menu menu) {
     // 다시 열 때마다 바뀐 것이 있는지 확인한다.
@@ -82,12 +126,23 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
           ],
           current: menus.indexOf(menu),
-          onPick: (index) => _open(menus[index]),
+          onPick: (index) {
+            _start = null;
+            _open(menus[index]);
+          },
         ),
       );
       return switch (menu) {
-        _Menu.mine => MyTimetable(frame: frame),
-        _Menu.school => SchoolTimetable(frame: frame),
+        _Menu.mine => MyTimetable(
+          key: ValueKey(_start),
+          frame: frame,
+          start: _start?.date,
+        ),
+        _Menu.school => SchoolTimetable(
+          key: ValueKey(_start),
+          frame: frame,
+          start: _start?.date,
+        ),
         _Menu.request => RequestsTab(frame: frame),
         _Menu.notice => NoticesTab(frame: frame),
       };

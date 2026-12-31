@@ -36,9 +36,12 @@ Map<String, String> _targetOf(Whose whose, String value) {
 
 /// 같은 학교의 학급, 교사, 교실 시간표. 마지막에 본 것을 다음에도 보여준다.
 class SchoolTimetable extends StatefulWidget {
-  const SchoolTimetable({super.key, required this.frame});
+  const SchoolTimetable({super.key, required this.frame, this.start});
 
   final Frame frame;
+
+  /// 처음에 보여줄 날.
+  final String? start;
 
   @override
   State<SchoolTimetable> createState() => _SchoolTimetableState();
@@ -87,6 +90,7 @@ class _SchoolTimetableState extends State<SchoolTimetable> {
         name: _whose == Whose.teacher && name.isNotEmpty ? '$name 선생님' : name,
         whose: _whose,
         target: value == null ? null : _targetOf(_whose, value),
+        start: widget.start,
         tools: [
           Segments(
             options: _views,

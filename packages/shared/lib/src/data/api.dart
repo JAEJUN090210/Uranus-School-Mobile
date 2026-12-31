@@ -83,6 +83,26 @@ class StudentApi {
     );
     return exchange(_http.get(uri, headers: {'x-school-code': schoolCode}));
   }
+
+  /// 푸시 알림을 받을 기기를 등록한다. 받을 알림이 없으면 서버가 등록을 지운다.
+  Future<void> saveDevice(String schoolCode, Map<String, Object> device) =>
+      _device('PUT', device, {'x-school-code': schoolCode});
+
+  /// 학교 코드가 바뀐 뒤에도 지울 수 있다.
+  Future<void> deleteDevice(String address) =>
+      _device('DELETE', {'address': address}, const {});
+
+  Future<void> _device(
+    String method,
+    Map<String, Object> body,
+    Map<String, String> headers,
+  ) async {
+    final request =
+        http.Request(method, _server.replace(path: '/api/v1/student/device'))
+          ..headers.addAll({...headers, 'content-type': 'application/json'})
+          ..bodyBytes = utf8.encode(jsonEncode(body));
+    await exchange(_http.send(request).then(http.Response.fromStream));
+  }
 }
 
 /// 요청을 보내고 답을 읽는다. 연결이 끊긴 방법에 따라 여러 종류의 예외가 나오므로 하나로 모은다.

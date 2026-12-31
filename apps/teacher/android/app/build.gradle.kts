@@ -4,6 +4,11 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Firebase 설정 파일이 없으면 푸시 알림만 꺼진 채로 동작한다.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "com.uranus.school.teacher"
     compileSdk = flutter.compileSdkVersion

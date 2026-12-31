@@ -22,7 +22,9 @@ Future<void> main() async {
   registerLicenses();
   final store = await DeviceStore.open();
   final api = TeacherApi(_server, http.Client(), const SecureTokenStore());
-  final teacher = Teacher(store, api);
+  final push = Push(store, const FirebasePush(), notices: false);
+  final teacher = Teacher(store, api, push);
   await teacher.start();
+  push.start().ignore();
   runApp(TeacherApp(teacher: teacher));
 }

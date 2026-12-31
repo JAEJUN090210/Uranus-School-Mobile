@@ -301,7 +301,7 @@ void main() {
     expect(find.text('CODE2345'), findsOneWidget);
     expect(
       phone.store.keys,
-      unorderedEquals(['teacher-school-code', 'notices-read:a1']),
+      unorderedEquals(['teacher-school-code', 'notices-read:a1', 'push-asked']),
     );
     expect(phone.tokens.value, isNull);
   });
@@ -312,7 +312,7 @@ void main() {
     phone.server.endSession();
     await phone.wait(const Duration(minutes: 5));
     expect(words('로그인이 끝났어요. 다시 로그인해 주세요.'), findsOneWidget);
-    expect(phone.store.keys, ['teacher-school-code']);
+    expect(phone.store.keys, ['teacher-school-code', 'push-asked']);
   });
 
   run('바뀐 수업을 눈에 띄게 하고, 대강과 그 사유를 보여준다', (phone) async {
@@ -568,6 +568,52 @@ void main() {
     expect(phone.server.changes.last.path, '/admin/requests/MAKEUP/approval');
     expect(find.text('보강을 시간표에 반영했어요'), findsOneWidget);
     expect(button('되돌리기'), findsNothing);
+  });
+
+  run('로그인하면 알림을 받고, 내 계정에서 끄거나 로그아웃하면 멈춘다', (phone) async {
+    await phone.start();
+    expect(phone.push.asked, 0);
+    await phone.signIn();
+    expect(phone.server.devices.single, {
+      'address': 'device-1',
+      'timetable': true,
+    });
+    await phone.tap(button('이서연'));
+    expect(label('공지'), findsOneWidget, reason: '아래 메뉴에만 있다');
+    await phone.tap(label('시간표 변경과 교체·신청'));
+    expect((phone.server.devices.last! as Json)['timetable'], isFalse);
+    expect(phone.push.registeredNow, isFalse);
+    await phone.tap(label('시간표 변경과 교체·신청'));
+    expect(phone.push.registeredNow, isTrue);
+    await phone.tap(button('로그아웃'));
+    expect(phone.push.registeredNow, isFalse);
+  });
+
+  run('알림을 누르면 관련 화면을 열지만, 쓰던 내용이 있으면 옮기지 않는다', (phone) async {
+    phone.push.first = const PushMessage(
+      title: '수업 교체 요청이 왔어요',
+      place: PushPlace.requests,
+      date: '2027-03-08',
+    );
+    await phone.signIn();
+    expect(find.text('받은 요청'), findsOneWidget);
+    const changed = PushMessage(
+      title: '대강이 배정됐어요',
+      place: PushPlace.week,
+      date: '2027-03-17',
+    );
+    phone.push.open(changed);
+    await phone.settle();
+    expect(find.text('3월 15일 ~ 19일'), findsOneWidget);
+    await phone.tap(button('이번 주'));
+
+    await phone.tap(words('월과목'));
+    await phone.tap(button('다른 선생님과 교체'));
+    await phone.type('사유', '출장');
+    phone.push.open(changed);
+    await phone.settle();
+    expect(find.text('출장'), findsOneWidget);
+    expect(find.text('대강이 배정됐어요'), findsOneWidget);
   });
 
   run('쓰던 내용이 있으면 뒤로 갈 때 먼저 묻는다', (phone) async {

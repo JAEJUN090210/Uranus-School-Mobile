@@ -12,9 +12,12 @@ import 'week_view.dart';
 
 /// 로그인한 교사 본인의 시간표. 수업을 누르면 교체를 요청하거나 대강을 부탁하고, 빈칸을 누르면 보강을 신청한다.
 class MyTimetable extends StatelessWidget {
-  const MyTimetable({super.key, required this.frame});
+  const MyTimetable({super.key, required this.frame, this.start});
 
   final Frame frame;
+
+  /// 처음에 보여줄 날.
+  final String? start;
 
   /// 불러오지 못했으면 이미 요청한 수업인지 알 수 없으므로 누를 수 없게 한다.
   bool _ready(Session session) =>
@@ -95,6 +98,7 @@ class MyTimetable extends StatelessWidget {
       name: '${session.me.name} 선생님',
       whose: Whose.teacher,
       target: const {},
+      start: start,
       hint: '수업이나 빈칸을 누르면 교체, 대강, 보강을 신청할 수 있어요.',
       markOf: (day, lesson) => _mark(context, session, day, lesson),
       emptyMarkOf: (day, period, startsAt) =>

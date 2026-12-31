@@ -15,6 +15,7 @@ class WeekView extends StatefulWidget {
     required this.name,
     required this.whose,
     required this.target,
+    this.start,
     this.guide,
     this.hint,
     this.tools = const [],
@@ -33,6 +34,9 @@ class WeekView extends StatefulWidget {
 
   /// 서버에 보낼 대상. 아직 고르지 않았으면 null이고, 비어 있으면 본인이다.
   final Map<String, String>? target;
+
+  /// 처음에 보여줄 날. 없으면 이번 주를 보여준다.
+  final String? start;
   final String? guide;
 
   /// 주 이름 아래에 적을 안내.
@@ -57,7 +61,10 @@ class _WeekViewState extends State<WeekView> {
   late final Session _session = TeacherScope.session(context);
 
   /// 고르지 않았으면 날짜가 바뀔 때 저절로 다음 주로 넘어간다.
-  String? _picked;
+  late String? _picked = switch (widget.start) {
+    final start? => _weekOf(currentMonday(DateTime.parse(start))),
+    null => null,
+  };
   LiveQuery<Week>? _week;
   String? _opened;
 
@@ -85,9 +92,10 @@ class _WeekViewState extends State<WeekView> {
     super.dispose();
   }
 
-  void _go(String? monday) => setState(
-    () => _picked = monday == currentMonday(clock.now()) ? null : monday,
-  );
+  String? _weekOf(String? monday) =>
+      monday == currentMonday(clock.now()) ? null : monday;
+
+  void _go(String? monday) => setState(() => _picked = _weekOf(monday));
 
   @override
   Widget build(BuildContext context) => NowBuilder(
@@ -168,6 +176,7 @@ class _WeekViewState extends State<WeekView> {
                   week: week,
                   view: widget.whose,
                   now: now,
+                  start: widget.start,
                   // 연결이 끊겼으면 지난 내용으로 요청하지 못하게 한다.
                   markOf: error == null ? widget.markOf : null,
                   emptyMarkOf: error == null ? widget.emptyMarkOf : null,
