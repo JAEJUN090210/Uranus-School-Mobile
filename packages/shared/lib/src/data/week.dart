@@ -51,7 +51,7 @@ class Day {
   final List<({String startsAt, String endsAt})> periods;
   final List<Lesson> lessons;
 
-  /// 원래 이 날이지만 하지 않는 수업. 교체로 옮겨 갔거나, 이 교사 대신 다른 교사가 맡았다.
+  /// 원래 이 날이지만 하지 않는 수업. 교체로 옮겨 갔거나, 삭제했거나, 이 교사 대신 다른 교사가 맡았다.
   final List<Lesson> removed;
 
   Day withLessons(List<Lesson> lessons) => Day(
@@ -71,7 +71,12 @@ Moved? _moved(Object? json) => json == null
     ? null
     : (date: (json as Json)['date'] as String, period: json['period'] as int);
 
+/// 수업을 삭제한 이유. 학생에게는 reason이 null이다.
+typedef Closure = ({String? reason});
+
 /// 이동수업이면 name에 묶음 이름이 있고 sections가 여러 개일 수 있다.
+///
+/// 일부 교시만 삭제한 수업은 하는 교시와 하지 않는 교시로 나뉘어 온다.
 class Lesson {
   const Lesson({
     required this.id,
@@ -83,6 +88,8 @@ class Lesson {
     required this.sections,
     this.movedFrom,
     this.movedTo,
+    this.makeup = false,
+    this.closure,
   });
 
   Lesson.fromJson(Json json)
@@ -94,7 +101,11 @@ class Lesson {
       classes = (json['classes'] as List).cast<String>(),
       sections = _list(json['sections'], Section.fromJson),
       movedFrom = _moved(json['movedFrom']),
-      movedTo = _moved(json['movedTo']);
+      movedTo = _moved(json['movedTo']),
+      makeup = json['makeup'] as bool? ?? false,
+      closure = json['closure'] == null
+          ? null
+          : (reason: (json['closure'] as Json)['reason'] as String?);
 
   final String id;
   final String lessonId;
@@ -105,6 +116,12 @@ class Lesson {
   final List<Section> sections;
   final Moved? movedFrom;
   final Moved? movedTo;
+
+  /// 빈 시간에 한 번 더 하는 수업.
+  final bool makeup;
+
+  /// 삭제한 수업이면 있다. removed에만 있다.
+  final Closure? closure;
 
   /// 이동수업에서 고른 과목만 남긴다.
   Lesson only(Section section) => Lesson(
@@ -117,6 +134,8 @@ class Lesson {
     sections: [section],
     movedFrom: movedFrom,
     movedTo: movedTo,
+    makeup: makeup,
+    closure: closure,
   );
 
   bool covers(int period) =>
@@ -223,7 +242,7 @@ String _timeLabel(Moved time, String from) {
   return '${sameMonth ? '' : '${date.month}월 '}${date.day}일 ${time.period}교시';
 }
 
-/// label은 "대강", "교체", "교체·대강" 중 하나이고, note는 바뀌기 전의 내용이다.
+/// label은 "대강", "교체", "교체·대강", "보강" 중 하나이고, note는 바뀌기 전의 내용이다.
 typedef Change = ({String label, String note});
 
 /// 이 날만 바뀐 수업이면 무엇이 바뀌었는지.
@@ -233,8 +252,9 @@ Change? changeOf(Day day, Lesson lesson, Whose view) {
       if (section.originalTeachers != null) section,
   ];
   final from = lesson.movedFrom;
-  if (from == null && substituted.isEmpty) return null;
+  if (!lesson.makeup && from == null && substituted.isEmpty) return null;
   if (view == Whose.student) return (label: '교체', note: '');
+  if (lesson.makeup) return (label: '보강', note: '');
   final notes = <String>[];
   if (from != null) {
     // 학급에서는 그 자리에 있던 수업이, 교사와 교실에서는 언제 하던 수업인지가 궁금하다.
@@ -268,26 +288,48 @@ Change? changeOf(Day day, Lesson lesson, Whose view) {
   );
 }
 
-typedef Vacancy = ({Lesson lesson, String title, String note});
+/// 그 학급의 수업을 모두 삭제한 날에 적을 말. 아니면 null이다.
+///
+/// 교사와 교실은 원래 수업이 적은 날이 많아서 수업마다 적는다.
+String? closedDay(Day day, Whose view) {
+  final closed =
+      (view == Whose.schoolClass || view == Whose.student) &&
+      day.lessons.isEmpty &&
+      day.removed.isNotEmpty &&
+      day.removed.every((lesson) => lesson.closure != null);
+  if (!closed) return null;
+  final reasons = _unique(day.removed.map((lesson) => lesson.closure?.reason));
+  return ['수업 없음', if (reasons.isNotEmpty) reasons].join(' · ');
+}
 
-/// 하지 않게 되어 비어 있는 자리. 그 자리에 다른 수업이 있으면 빠진다.
+typedef Vacancy = ({int period, String note});
+
+/// 하지 않게 되어 비어 있는 교시와, 원래 무슨 수업이고 왜 하지 않는지. 다른 수업이 들어온 교시는 빠진다.
+///
+/// 학생에게는 무엇이 왜 없어졌는지 알리지 않으므로 삭제한 수업은 빠진다.
 List<Vacancy> vacancies(Day day, Whose view) => [
   for (final lesson in day.removed)
-    if (!day.lessons.any((other) => other.overlaps(lesson)))
-      (
-        lesson: lesson,
-        title: [
-          textOf(lesson, view).title,
-          if (view == Whose.teacher) lesson.classes.join(', '),
-        ].where((part) => part.isNotEmpty).join(' '),
-        note: switch (lesson.movedTo) {
-          _ when view == Whose.student => '교체',
-          final Moved to => '${_timeLabel(to, day.date)}로 옮김',
-          null =>
-            '${_unique(lesson.sections.expand((section) => section.teachers))} 대강',
-        },
-      ),
+    if (lesson.closure == null || view != Whose.student)
+      for (var index = 0; index < lesson.length; index++)
+        if (!day.lessons.any((other) => other.covers(lesson.period + index)))
+          (period: lesson.period + index, note: _goneNote(day, lesson, view)),
 ];
+
+String _goneNote(Day day, Lesson lesson, Whose view) {
+  final title = [
+    textOf(lesson, view).title,
+    if (view == Whose.teacher) lesson.classes.join(', '),
+  ].where((part) => part.isNotEmpty).join(' ');
+  if (lesson.closure case final closure?) {
+    return [title, ?closure.reason].join(' · ');
+  }
+  if (view == Whose.student) return '$title 교체';
+  if (lesson.movedTo case final to?) {
+    return '$title ${_timeLabel(to, day.date)}로 옮김';
+  }
+  final teachers = lesson.sections.expand((section) => section.teachers);
+  return '$title ${_unique(teachers)} 대강';
+}
 
 /// 시간표가 없는 날의 이유. 시간표가 있으면 null이다.
 String? emptyReason(Day day) {

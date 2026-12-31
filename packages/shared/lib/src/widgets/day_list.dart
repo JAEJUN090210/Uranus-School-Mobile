@@ -63,6 +63,7 @@ class _DayListState extends State<DayList> {
         week.days.where((day) => day.date == date).firstOrNull;
     final day = on(_picked) ?? on(today) ?? week.days.first;
     final reason = emptyReason(day);
+    final empty = reason == null ? closedDay(day, view) : '$reason.';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 16,
@@ -83,8 +84,8 @@ class _DayListState extends State<DayList> {
             ],
           ),
         ),
-        if (reason != null)
-          EmptyText('$reason.')
+        if (empty != null)
+          EmptyText(empty)
         else
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -116,8 +117,8 @@ class _DayListState extends State<DayList> {
           text: lesson == null ? null : textOf(lesson, view),
           change: lesson == null ? null : changeOf(day, lesson, view),
           gone: vacant
-              .where((item) => item.lesson.covers(period))
-              .map((item) => '${item.title} ${item.note}')
+              .where((item) => item.period == period)
+              .map((item) => item.note)
               .firstOrNull,
           mark: lesson == null ? null : widget.markOf?.call(day, lesson),
         ),

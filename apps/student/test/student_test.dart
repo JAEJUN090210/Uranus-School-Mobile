@@ -192,6 +192,33 @@ void main() {
     expect(words('경제'), findsOneWidget);
   });
 
+  app('무엇이 왜 없어졌는지는 적지 않고, 보강은 교체로 표시한다', (tester) async {
+    const closure = {
+      'closure': {'reason': null},
+    };
+    final [monday, tuesday, ...] = week['days'] as List<Json>;
+    monday['lessons'] = [
+      {...plain, 'period': 3, 'length': 1, 'makeup': true},
+    ];
+    monday['removed'] = [
+      {...plain, ...closure},
+    ];
+    tuesday['removed'] = [
+      {...plain, ...closure},
+      {...moving, ...closure},
+    ];
+    await tester.setUpClass();
+    expect(find.text('2학년 1반'), findsOneWidget);
+    expect(words('국어'), findsOneWidget);
+    expect(find.text('수업 없음'), findsNWidgets(2));
+    expect(find.text('교체'), findsOneWidget);
+    expect(find.text('보강'), findsNothing);
+    await tester.choose(label('화요일'));
+    expect(words('수업 없음'), findsOneWidget);
+    expect(find.textContaining('1~2교시'), findsNothing);
+    expect(words('국어'), findsNothing);
+  });
+
   app('코드가 비었거나 틀리면 이유를 알려준다', (tester) async {
     await tester.start();
     await tester.choose(button('다음'));

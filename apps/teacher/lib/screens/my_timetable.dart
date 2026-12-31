@@ -53,56 +53,85 @@ class MyTimetable extends StatelessWidget {
       target: const {},
       hint: '수업을 누르면 다른 선생님과 교체할 수 있어요.',
       markOf: (day, lesson) => _mark(context, session, day, lesson),
-      below: (monday) => _Substitutions(key: ValueKey(monday), monday: monday),
+      below: (monday) => _Changes(key: ValueKey(monday), monday: monday),
     );
   }
 }
 
-/// 그 주에 내가 빠지거나 대신하는 수업과 사유. 없으면 아무것도 보여주지 않는다.
-class _Substitutions extends StatefulWidget {
-  const _Substitutions({super.key, required this.monday});
+/// 그 주에 내가 빠지거나 대신하는 수업과 내가 하는 보강, 그 사유. 없으면 아무것도 보여주지 않는다.
+class _Changes extends StatefulWidget {
+  const _Changes({super.key, required this.monday});
 
   final String monday;
 
   @override
-  State<_Substitutions> createState() => _SubstitutionsState();
+  State<_Changes> createState() => _ChangesState();
 }
 
-class _SubstitutionsState extends State<_Substitutions> {
+typedef _Item = ({String place, String lesson, String who, String? reason});
+
+class _ChangesState extends State<_Changes> {
   late final Session _session = TeacherScope.session(context);
-  late final _query = _session.openSubstitutions(widget.monday);
+  late final _substitutions = _session.openSubstitutions(widget.monday);
+  late final _makeups = _session.openMakeups(widget.monday);
 
   @override
   void dispose() {
-    _session.close(_query);
+    _session
+      ..close(_substitutions)
+      ..close(_makeups);
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: _query,
+    listenable: Listenable.merge([_substitutions, _makeups]),
     builder: (context, _) {
-      final items = _query.data ?? const [];
-      if (items.isEmpty) return const SizedBox.shrink();
-      return Panel(
-        children: [
-          Semantics(header: true, child: Text('대강', style: Fonts.t6Bold)),
-          for (final item in items)
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 2,
-              children: [
-                Words(item.place, style: Fonts.t4Bold),
-                Words('${item.classes} ${item.lesson}', style: Fonts.t4),
-                Words(
-                  '${item.teacher.name} → ${item.substitute.name}',
-                  style: Fonts.t4,
-                ),
-                Words(item.reason ?? '사유 없음', style: Fonts.t4.muted),
-              ],
+      final panels = [
+        _panel('대강', [
+          for (final item in _substitutions.data ?? const <Substitution>[])
+            (
+              place: item.place,
+              lesson: '${item.classes} ${item.lesson}',
+              who: '${item.teacher.name} → ${item.substitute.name}',
+              reason: item.reason,
             ),
-        ],
+        ]),
+        _panel('보강', [
+          for (final item in _makeups.data ?? const <Makeup>[])
+            (
+              place: item.place,
+              lesson: '${item.schoolClass} ${item.lesson}',
+              who: item.room ?? '교실 정하지 않음',
+              reason: item.reason,
+            ),
+        ]),
+      ].nonNulls.toList();
+      if (panels.isEmpty) return const SizedBox.shrink();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 16,
+        children: panels,
       );
     },
   );
+
+  Widget? _panel(String title, List<_Item> items) => items.isEmpty
+      ? null
+      : Panel(
+          children: [
+            Semantics(header: true, child: Text(title, style: Fonts.t6Bold)),
+            for (final item in items)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 2,
+                children: [
+                  Words(item.place, style: Fonts.t4Bold),
+                  Words(item.lesson, style: Fonts.t4),
+                  Words(item.who, style: Fonts.t4),
+                  Words(item.reason ?? '사유 없음', style: Fonts.t4.muted),
+                ],
+              ),
+          ],
+        );
 }
