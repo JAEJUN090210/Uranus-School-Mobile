@@ -75,11 +75,13 @@ class School {
   List<Json> every = [];
   List<Json> notices = [];
   List<Json> substitutions = [];
+  List<Json> makeups = [];
   List<Json> options = [
     option('화', '2027-03-09', '김민수'),
     option('수', '2027-03-10', '박지훈', 'PEER_BUSY'),
   ];
   Json own = myWeek;
+  Json ofClass = classWeek;
   String? teacherId = 't1';
 
   /// 교체에 답했을 때의 결과.
@@ -93,9 +95,10 @@ class School {
   ) {
     if (path == '/teacher/directory') return directory(teacherId: teacherId);
     if (path == '/teacher/timetable') {
-      return query.containsKey('grade') ? classWeek : own;
+      return query.containsKey('grade') ? ofClass : own;
     }
     if (path == '/teacher/substitutions') return substitutions;
+    if (path == '/teacher/makeups') return makeups;
     if (path == '/teacher/swaps/options') return options;
     if (method == 'POST' && path.contains('/swaps')) {
       final saved = path == '/teacher/swaps'
@@ -305,6 +308,55 @@ void main() {
     expect(phone.tester.widget<Material>(row.first).color, Palette.brandWeak);
     expect(words('박지훈 → 이서연'), findsOneWidget);
     expect(words('병가'), findsOneWidget);
+  });
+
+  test('보강을 교체할 수 없는 이유를 알려준다', () {
+    final week = Week.fromJson(weekOf([lesson('월', '김민수', makeup: true)]));
+    final day = week.days.first;
+    final mine = Lesson.fromJson(lesson('국', '이서연'));
+    final now = DateTime(2027, 3, 8, 9, 10);
+    expect(whyNot(day, day.lessons.single, mine, now), '보강');
+    expect(isSwappable(day, day.lessons.single, now), isFalse);
+  });
+
+  run('보강과 그 사유, 삭제한 수업과 그 이유를 보여준다', (phone) async {
+    final week = weekOf([lesson('월', '이서연', period: 3, makeup: true)]);
+    (week['days'] as List<Json>).first['removed'] = [
+      lesson('국', '이서연', closed: '체육대회'),
+    ];
+    final off = weekOf([]);
+    (off['days'] as List<Json>).first['removed'] = [
+      lesson('국', '이서연', closed: '재량휴업일'),
+    ];
+    school
+      ..own = week
+      ..ofClass = off
+      ..makeups = [
+        {
+          'id': 'm1',
+          'date': '2027-03-08',
+          'period': 3,
+          'length': 1,
+          'schoolClass': '1-1',
+          'lesson': '월과목',
+          'teacher': {'id': 't1', 'name': '이서연'},
+          'room': null,
+          'reason': '진도 보충',
+        },
+      ];
+    await phone.signIn();
+    expect(
+      find.descendant(of: find.byType(DayList), matching: find.text('보강')),
+      findsOneWidget,
+    );
+    expect(words('국과목 1-1 · 체육대회'), findsOneWidget);
+    expect(words('교실 정하지 않음'), findsOneWidget);
+    expect(words('진도 보충'), findsOneWidget);
+    // 보강은 교체할 수 없다.
+    await phone.tap(words('월과목'));
+    expect(find.text('수업 교체 요청'), findsNothing);
+    await phone.tap(menu('학교 시간표'));
+    expect(words('수업 없음 · 재량휴업일'), findsOneWidget);
   });
 
   run('학교 시간표에서 고른 것을 다음에도 보여준다', (phone) async {

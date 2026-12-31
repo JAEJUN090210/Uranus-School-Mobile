@@ -22,6 +22,8 @@ Lesson lesson({
   List<Section>? sections,
   Moved? from,
   Moved? to,
+  bool makeup = false,
+  Closure? closure,
 }) => Lesson(
   id: 'b$period',
   lessonId: 'l$period',
@@ -32,6 +34,8 @@ Lesson lesson({
   sections: sections ?? [section()],
   movedFrom: from,
   movedTo: to,
+  makeup: makeup,
+  closure: closure,
 );
 
 Day day({
@@ -115,14 +119,37 @@ void main() {
     expect(changeOf(day(), lesson(), Whose.schoolClass), isNull);
 
     final vacant = vacancies(day(removed: [left]), Whose.schoolClass).single;
-    expect((vacant.title, vacant.note), ('수학', '9일 1교시로 옮김'));
+    expect(vacant, (period: 2, note: '수학 9일 1교시로 옮김'));
 
     // 학생에게는 모두 교체라고만 알린다.
     const brief = (label: '교체', note: '');
     expect(changeOf(day(), substituted, Whose.student), brief);
     expect(changeOf(both, came, Whose.student), brief);
     expect(changeOf(day(), lesson(), Whose.student), isNull);
-    expect(vacancies(day(removed: [left]), Whose.student).single.note, '교체');
+    expect(vacancies(day(removed: [left]), Whose.student).single.note, '수학 교체');
+  });
+
+  test('보강과 삭제한 수업을 표시하고, 학생에게는 자세히 알리지 않는다', () {
+    final extra = lesson(period: 2, makeup: true);
+    const closure = (reason: '체육대회');
+    final closed = lesson(length: 3, closure: closure);
+    final today = day(lessons: [extra], removed: [closed]);
+    expect(changeOf(today, extra, Whose.schoolClass), (label: '보강', note: ''));
+    expect(changeOf(today, extra, Whose.student), (label: '교체', note: ''));
+    // 보강이 들어온 교시만 빠진다.
+    expect(vacancies(today, Whose.teacher), [
+      (period: 1, note: '국어 1-1 · 체육대회'),
+      (period: 3, note: '국어 1-1 · 체육대회'),
+    ]);
+    expect(vacancies(today, Whose.student), isEmpty);
+
+    expect(closedDay(today, Whose.schoolClass), isNull);
+    final off = day(removed: [closed]);
+    expect(closedDay(off, Whose.schoolClass), '수업 없음 · 체육대회');
+    expect(closedDay(off, Whose.teacher), isNull);
+    final hidden = day(removed: [lesson(closure: (reason: null))]);
+    expect(closedDay(hidden, Whose.student), '수업 없음');
+    expect(closedDay(day(), Whose.student), isNull);
   });
 
   test('받은 시각은 오늘이면 시각만 적는다', () {

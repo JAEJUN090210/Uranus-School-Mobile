@@ -272,7 +272,14 @@ class Session {
     (json) => [
       for (final item in json! as List) Substitution.fromJson(item as Json),
     ],
-    query: {'from': monday, 'to': moveWeek(monday, 1)},
+    query: {'from': monday, 'to': addDays(monday, 4)},
+  );
+
+  /// 로그인한 교사가 그 주에 하는 보강.
+  LiveQuery<List<Makeup>> openMakeups(String monday) => _query(
+    '/teacher/makeups',
+    (json) => [for (final item in json! as List) Makeup.fromJson(item as Json)],
+    query: {'from': monday, 'to': addDays(monday, 4)},
   );
 
   /// 내 수업과 바꿀 수 있는 수업들.

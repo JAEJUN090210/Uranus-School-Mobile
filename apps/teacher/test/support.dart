@@ -231,6 +231,8 @@ Json lesson(
   String? name,
   List<String> classes = const ['1-1'],
   List<String>? original,
+  bool makeup = false,
+  String? closed,
 }) => {
   'id': id,
   'lessonId': id,
@@ -238,6 +240,8 @@ Json lesson(
   'length': length,
   'name': name,
   'classes': classes,
+  'makeup': makeup,
+  'closure': closed == null ? null : {'reason': closed},
   'sections': [
     {
       'subjectId': id,

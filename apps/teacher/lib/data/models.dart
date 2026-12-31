@@ -78,6 +78,28 @@ class Substitution {
   final String? reason;
 }
 
+/// 빈 시간에 한 번 더 하는 수업.
+class Makeup {
+  Makeup.fromJson(Json json)
+    : id = json['id'] as String,
+      place = placeOf(
+        json['date'] as String,
+        json['period'] as int,
+        json['length'] as int,
+      ),
+      schoolClass = json['schoolClass'] as String,
+      lesson = json['lesson'] as String,
+      room = json['room'] as String?,
+      reason = json['reason'] as String?;
+
+  final String id;
+  final String place;
+  final String schoolClass;
+  final String lesson;
+  final String? room;
+  final String? reason;
+}
+
 /// "3월 8일 월 1교시", 이어서 하면 "3월 8일 월 1~2교시".
 String placeOf(String date, int period, int length) {
   final at = DateTime.parse(date);
@@ -153,6 +175,7 @@ class Swap {
 /// 칸에 적을 만큼 짧은, 바꿀 수 없는 이유.
 const _problems = {
   'ALREADY_CHANGED': '이미 바뀐 수업',
+  'PARTLY_CLOSED': '일부만 하는 수업',
   'REQUEST_IN_PROGRESS': '교체 요청 중',
   'PEER_WITHOUT_ACCOUNT': '계정 없는 교사',
   'REQUESTER_BUSY': '내 수업과 겹쳐요',
@@ -210,6 +233,7 @@ bool isSwappable(Day day, Lesson lesson, DateTime now) =>
 /// 서버가 후보로 주지 않은 수업인 이유.
 String whyNot(Day day, Lesson lesson, Lesson mine, DateTime now) {
   if (isPast(day, lesson.period, now)) return '지난 수업';
+  if (lesson.makeup) return '보강';
   if (lesson.classes.length > 1 || lesson.sections.length > 1) return '이동수업';
   final teachers = lesson.sections
       .expand((section) => section.originalTeachers ?? section.teachers)
