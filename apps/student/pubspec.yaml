@@ -1,0 +1,25 @@
+name: student
+description: Uranus School 학생용 앱
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.4
+
+resolution: workspace
+
+dependencies:
+  clock: ^1.1.3
+  flutter:
+    sdk: flutter
+  http: ^1.7.0
+  material_ui: ^1.14.0
+  shared:
+    path: ../../packages/shared
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
