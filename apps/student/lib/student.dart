@@ -78,7 +78,7 @@ const _profile = 'student-profile';
 
 /// 학생용 앱의 상태. 고른 것과 마지막으로 받은 내용은 이 휴대폰에만 저장한다.
 class Student extends ChangeNotifier {
-  Student(this._store, this._api)
+  Student(this._store, this._api, this.push)
     : _weeks = SavedAnswers(_store, 'student-week:'),
       _notices = SavedAnswers(_store, 'student-notice:'),
       reads = ReadNotices(_store, 'student-notices-read'),
@@ -88,6 +88,7 @@ class Student extends ChangeNotifier {
         (json) => Profile.fromJson(json as Json),
       ) {
     _openNotices();
+    _connectPush();
   }
 
   final Store _store;
@@ -95,6 +96,7 @@ class Student extends ChangeNotifier {
   final SavedAnswers _weeks;
   final SavedAnswers _notices;
   final ReadNotices reads;
+  final Push push;
   Profile? _current;
 
   Profile? get profile => _current;
@@ -119,6 +121,21 @@ class Student extends ChangeNotifier {
         for (final item in json! as List) Notice.fromJson(item as Json),
       ],
       isFinal: isCodeRejected,
+    );
+  }
+
+  /// 알림을 받으면 기기의 주소와 우리 반만 서버에 저장한다.
+  void _connectPush() {
+    final profile = _current;
+    if (profile == null) return;
+    push.connect(
+      (address, wanted) => _api.saveDevice(profile.code, {
+        'address': address,
+        'grade': profile.schoolClass.grade,
+        'number': profile.schoolClass.number,
+        'timetable': wanted.timetable,
+        'notice': wanted.notice,
+      }),
     );
   }
 
@@ -158,6 +175,7 @@ class Student extends ChangeNotifier {
         before?.schoolClass != next.schoolClass ||
         before?.school != next.school) {
       _openNotices();
+      _connectPush();
     }
     notifyListeners();
   }
@@ -194,6 +212,9 @@ class Student extends ChangeNotifier {
     reads.clear();
     _current = null;
     _openNotices();
+    push
+      ..forget()
+      ..disconnect(_api.deleteDevice).ignore();
     notifyListeners();
   }
 
@@ -201,6 +222,7 @@ class Student extends ChangeNotifier {
   void dispose() {
     notices?.dispose();
     reads.dispose();
+    push.dispose();
     super.dispose();
   }
 }

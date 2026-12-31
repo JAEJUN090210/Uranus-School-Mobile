@@ -55,8 +55,16 @@ class FakeServer {
   respond = (_, _, _, _) => null;
 
   Iterable<Call> get changes => calls.where(
-    (call) => call.method != 'GET' && !call.path.startsWith('/auth/'),
+    (call) =>
+        call.method != 'GET' &&
+        !call.path.startsWith('/auth/') &&
+        call.path != '/teacher/device',
   );
+
+  /// 푸시 알림을 받을 기기를 등록한 요청.
+  Iterable<Object?> get devices => calls
+      .where((call) => call.path == '/teacher/device')
+      .map((call) => call.body);
   int count(String path) => calls.where((call) => call.path == path).length;
 
   http.Response _json(int status, Object? body) => http.Response.bytes(
@@ -129,6 +137,7 @@ class Phone {
   final server = FakeServer();
   final store = MemoryStore();
   final tokens = MemoryTokenStore();
+  final push = FakePush();
 
   /// 월요일 1교시가 시작한 뒤이다.
   DateTime now = DateTime(2027, 3, 8, 9, 10);
@@ -162,8 +171,10 @@ class Phone {
     final teacher = _running = Teacher(
       store,
       TeacherApi('https://uranus.test', MockClient(server.answer), tokens),
+      Push(store, push, notices: false),
     );
     await teacher.start();
+    await teacher.push.start();
     await tester.pumpWidget(TeacherApp(teacher: teacher));
     await settle();
   }

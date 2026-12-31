@@ -80,12 +80,20 @@ late bool online;
 late List<String> sent;
 late MemoryStore store;
 late DateTime now;
+late FakePush phone;
+
+/// 서버에 등록하거나 지운 기기.
+late List<(String, Json)> devices;
 Student? running;
 
 Future<http.Response> answer(http.Request request) async {
   final path = request.url.path.replaceFirst('/api/v1/student', '');
   sent.add('$path?${request.url.query}');
   if (!online) throw http.ClientException('끊김');
+  if (path == '/device') {
+    devices.add((request.method, jsonDecode(request.body) as Json));
+    return http.Response('', 204);
+  }
   http.Response json(int status, Object body) =>
       http.Response.bytes(utf8.encode(jsonEncode(body)), status);
   if (request.headers['x-school-code'] != code) {
@@ -130,7 +138,9 @@ extension on WidgetTester {
     final student = running = Student(
       store,
       StudentApi('https://uranus.test', MockClient(answer)),
+      Push(store, phone),
     );
+    await student.push.start();
     await pumpWidget(StudentApp(student: student));
     await settle();
   }
@@ -170,6 +180,8 @@ void main() {
     online = true;
     sent = [];
     store = MemoryStore();
+    phone = FakePush();
+    devices = [];
     // 월요일 1교시가 진행 중이다.
     now = DateTime(2027, 3, 8, 9, 10);
   });
@@ -217,6 +229,79 @@ void main() {
     expect(words('수업 없음'), findsOneWidget);
     expect(find.textContaining('1~2교시'), findsNothing);
     expect(words('국어'), findsNothing);
+  });
+
+  app('반을 고르면 그 반의 알림을 받고, 끄거나 지우면 등록도 지운다', (tester) async {
+    Json device(bool timetable, bool notice) => {
+      'address': 'device-1',
+      'grade': 2,
+      'number': 1,
+      'timetable': timetable,
+      'notice': notice,
+    };
+    await tester.start();
+    expect(phone.asked, 0);
+    await tester.setUpClass();
+    await tester.choose(button('나중에 고르기'));
+    expect((phone.asked, devices.single.$1), (1, 'PUT'));
+    expect(devices.single.$2, device(true, true));
+
+    await tester.choose(button('바꾸기'));
+    expect(words('학년과 반을 서버에 저장해요'), findsOneWidget);
+    await tester.choose(label('공지').last);
+    expect(devices.last.$2, device(true, false));
+    await tester.choose(label('시간표 변경'));
+    expect(devices.last.$2, device(false, false));
+    expect(words('학년과 반을 서버에 저장해요'), findsNothing);
+    expect(phone.registeredNow, isFalse);
+    phone.permitted = phone.answer = false;
+    await tester.choose(label('시간표 변경'));
+    expect(words('휴대폰의 설정에서 이 앱의 알림을 허용해 주세요.'), findsNothing);
+    phone.permitted = phone.answer = true;
+    await tester.choose(label('공지').last);
+    await tester.choose(button('저장한 내용 지우기'));
+    await tester.choose(button('지우기'));
+    expect(devices.last.$1, 'DELETE');
+    expect(devices.last.$2, {'address': 'device-1'});
+    expect(phone.registeredNow, isFalse);
+  });
+
+  app('알림을 누르면 바뀐 날의 시간표나 그 공지를 열고, 보고 있을 때 오면 제목만 알린다', (tester) async {
+    notices = [notice('소풍', body: '도시락을 준비하세요')];
+    await tester.setUpClass();
+    await tester.choose(button('나중에 고르기'));
+    await tester.choose(button('공지'));
+    phone.open(
+      const PushMessage(
+        title: '수업이 교체됐어요',
+        place: PushPlace.week,
+        date: '2027-03-17',
+      ),
+    );
+    await tester.settle();
+    expect(find.text('3월 15일 ~ 19일'), findsOneWidget);
+    expect(sent.last, contains('date=2027-03-15'));
+    phone.open(
+      const PushMessage(title: '', place: PushPlace.notice, noticeId: '소풍'),
+    );
+    await tester.settle();
+    expect(find.text('도시락을 준비하세요'), findsOneWidget);
+
+    phone.receive(
+      const PushMessage(title: '수업 교체가 취소됐어요', place: PushPlace.week),
+    );
+    await tester.settle();
+    expect(find.text('수업 교체가 취소됐어요'), findsOneWidget);
+    expect(find.text('도시락을 준비하세요'), findsOneWidget);
+  });
+
+  app('Firebase 설정이 없으면 알림을 묻지도 보여주지도 않는다', (tester) async {
+    phone.usable = false;
+    await tester.setUpClass();
+    await tester.choose(button('나중에 고르기'));
+    await tester.choose(button('바꾸기'));
+    expect((phone.asked, devices.length), (0, 0));
+    expect(find.text('알림'), findsNothing);
   });
 
   app('코드가 비었거나 틀리면 이유를 알려준다', (tester) async {

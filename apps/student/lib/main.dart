@@ -19,7 +19,8 @@ Future<void> main() async {
   SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.dark);
   registerLicenses();
   final store = await DeviceStore.open();
-  runApp(
-    StudentApp(student: Student(store, StudentApi(_server, http.Client()))),
-  );
+  final push = Push(store, const FirebasePush());
+  final student = Student(store, StudentApi(_server, http.Client()), push);
+  push.start().ignore();
+  runApp(StudentApp(student: student));
 }

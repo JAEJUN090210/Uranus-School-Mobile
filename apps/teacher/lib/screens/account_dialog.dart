@@ -10,6 +10,7 @@ class AccountDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final me = TeacherScope.session(context).me;
+    final push = TeacherScope.of(context).push;
     return DialogBox(
       title: me.name,
       children: [
@@ -18,6 +19,8 @@ class AccountDialog extends StatelessWidget {
           '${me.school} ${me.admin ? '학교 관리자' : '교사'} · ${me.loginId}',
           style: Fonts.t4.muted,
         ),
+        if (push.available) const SizedBox(height: 16),
+        PushChoices(push),
         const SizedBox(height: 16),
         Words('로그아웃하면 이 휴대폰에 받아 둔 시간표와 공지를 지워요.', style: Fonts.t4.muted),
         const SizedBox(height: 16),

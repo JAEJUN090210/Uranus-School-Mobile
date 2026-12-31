@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:clock/clock.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared/shared.dart';
@@ -22,6 +24,49 @@ class _TimetableScreenState extends State<TimetableScreen> {
   LiveQuery<Week>? _week;
   String? _opened;
 
+  /// 알림에서 연 날. 요일이나 주를 옮기면 잊는다.
+  String? _start;
+  late final Push _push = StudentScope.read(context).push;
+  late final StreamSubscription<PushMessage> _received;
+
+  @override
+  void initState() {
+    super.initState();
+    _received = _push.received.listen((message) => _tell(message).ignore());
+    _push.addListener(_follow);
+    // 앱을 켠 알림이 있으면 첫 화면을 그린 뒤에 연다.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _follow());
+  }
+
+  /// 앱을 보고 있을 때 온 알림. 화면을 새로 고치고 제목만 알린다.
+  Future<void> _tell(PushMessage message) async {
+    final notices = StudentScope.read(context).notices;
+    await Future.wait([?_week?.refresh(), ?notices?.refresh()]);
+    if (mounted) showToast(context, message.title);
+  }
+
+  /// 누른 알림의 화면을 연다.
+  void _follow() {
+    if (!mounted) return;
+    final message = _push.take();
+    if (message == null) return;
+    closeScreens(context);
+    if (message.place == PushPlace.notice) {
+      _openNotice(message.noticeId).ignore();
+      return;
+    }
+    final date = message.date;
+    if (date == null) return;
+    _go(currentMonday(DateTime.parse(date)), date);
+    _week?.refresh().ignore();
+  }
+
+  Future<void> _openNotice(String? id) async {
+    openScreen(context, const NoticesScreen()).ignore();
+    await StudentScope.read(context).notices?.refresh();
+    if (mounted && id != null) await openScreen(context, NoticeScreen(id: id));
+  }
+
   /// 보는 주나 반, 학교 코드가 바뀌었으면 새로 연다.
   LiveQuery<Week> _open(Profile profile, String monday) {
     final key = '${profile.code}|${classLabel(profile.schoolClass)}|$monday';
@@ -41,6 +86,8 @@ class _TimetableScreenState extends State<TimetableScreen> {
 
   @override
   void dispose() {
+    _push.removeListener(_follow);
+    _received.cancel().ignore();
     _week?.dispose();
     super.dispose();
   }
@@ -195,10 +242,11 @@ class _TimetableScreenState extends State<TimetableScreen> {
               EmptyText('$reason.')
             else
               DayList(
-                key: ValueKey(monday),
+                key: ValueKey('$monday|$_start'),
                 week: mine,
                 view: Whose.student,
                 now: now,
+                start: _start,
               ),
           ],
         ),
@@ -206,7 +254,8 @@ class _TimetableScreenState extends State<TimetableScreen> {
     );
   }
 
-  void _go(String? monday) => setState(
-    () => _picked = monday == currentMonday(clock.now()) ? null : monday,
-  );
+  void _go(String? monday, [String? start]) => setState(() {
+    _picked = monday == currentMonday(clock.now()) ? null : monday;
+    _start = start;
+  });
 }

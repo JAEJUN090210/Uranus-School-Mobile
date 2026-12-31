@@ -97,10 +97,22 @@ class _ChangeDialogState extends State<ChangeDialog> {
               onPressed: () =>
                   _leave((screen) => openSchoolStep(screen).ignore()),
             ),
+            PushChoices(StudentScope.read(context).push),
             const Divider(height: 1, color: Palette.strokeWeak),
-            Words(
-              '학교 코드와 고른 과목, 받아 둔 시간표와 공지는 이 휴대폰에만 있어요.',
-              style: Fonts.t4.muted,
+            ListenableBuilder(
+              listenable: StudentScope.read(context).push,
+              builder: (context, _) {
+                final (:timetable, :notice) = StudentScope.read(context)
+                    .push
+                    .wanted;
+                return Words(
+                  [
+                    '학교 코드와 고른 과목, 받아 둔 시간표와 공지는 이 휴대폰에만 있어요.',
+                    if (timetable || notice) '알림을 받는 동안에는 학년과 반을 서버에 저장해요.',
+                  ].join('\n'),
+                  style: Fonts.t4.muted,
+                );
+              },
             ),
             Wrap(
               spacing: 8,

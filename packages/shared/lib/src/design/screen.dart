@@ -14,6 +14,17 @@ Widget _centered(Widget child) => Center(
   ),
 );
 
+/// 처음 화면까지 닫는다. 쓰던 내용이 있어 먼저 물어야 하는 화면이 있으면 그 앞에서 멈추고 false를 반환한다.
+bool closeScreens(BuildContext context) {
+  var closed = true;
+  Navigator.of(context).popUntil((route) {
+    if (route.isFirst) return true;
+    closed = route.popDisposition != RoutePopDisposition.doNotPop;
+    return !closed;
+  });
+  return closed;
+}
+
 /// 제목과 버튼이 위에 있고 아래를 스크롤하는 화면.
 class Screen extends StatelessWidget {
   const Screen({
