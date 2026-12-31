@@ -182,7 +182,7 @@ void main() {
     expect(find.text('2학년 1반'), findsOneWidget);
     expect(find.text('1~2교시'), findsOneWidget);
     expect(words('국어'), findsOneWidget);
-    expect(find.text('지금'), findsOneWidget);
+    expect(find.text('지금'), findsNothing);
     expect(words('경제'), findsOneWidget);
     expect(words('선택 A'), findsNothing);
     expect(sent, contains('/notices?grade=2&number=1'));

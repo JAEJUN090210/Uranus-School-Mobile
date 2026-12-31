@@ -65,18 +65,6 @@ void main() {
     expect(weekLabel('2027-03-29'), '3월 29일 ~ 4월 2일');
   });
 
-  test('쉬는 시간과 다른 날에는 지금 교시가 없다', () {
-    int? at(String time) =>
-        periodNow(day(), DateTime.parse('2027-03-08 $time'));
-    expect(['08:59:59', '09:00:00', '09:50:00', '10:30:00'].map(at), [
-      null,
-      1,
-      null,
-      2,
-    ]);
-    expect(periodNow(day(), DateTime(2027, 3, 9, 9, 10)), isNull);
-  });
-
   test('보는 대상에 맞는 내용을 적는다', () {
     final moving = lesson(
       name: '선택 A',

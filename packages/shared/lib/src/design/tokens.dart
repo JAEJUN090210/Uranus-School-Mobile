@@ -12,6 +12,8 @@ abstract final class Palette {
   static const fgCritical = Color(0xFFFA342C);
   static const fgCriticalContrast = Color(0xFF921708);
   static const fgWarningContrast = Color(0xFF4F3E1F);
+  static const fgPositiveContrast = Color(0xFF075445);
+  static const fgInformativeContrast = Color(0xFF0B4596);
   static const white = Color(0xFFFFFFFF);
 
   static const layer = Color(0xFFFFFFFF);
@@ -19,7 +21,6 @@ abstract final class Palette {
   static const neutralWeak = Color(0xFFF3F4F5);
   static const neutralWeakPressed = Color(0xFFEEEFF1);
   static const inverted = Color(0xFF2A3038);
-  static const neutralMuted = Color(0xFF555D6D);
   static const tab = Color(0x0D14273B);
   static const brand = Color(0xFF40E0D0);
   static const brandPressed = Color(0xFF28C7B8);
@@ -27,6 +28,8 @@ abstract final class Palette {
   static const critical = Color(0xFFFA342C);
   static const criticalWeak = Color(0xFFFDF0F0);
   static const warningWeak = Color(0xFFFFF7DE);
+  static const positiveWeak = Color(0xFFEDFAF6);
+  static const informativeWeak = Color(0xFFEFF6FF);
   static const overlay = Color(0x74000000);
 
   static const strokeWeak = Color(0x23000F33);

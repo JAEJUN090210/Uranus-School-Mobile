@@ -7,5 +7,6 @@ environment:
 workspace:
   - packages/shared
   - apps/student
+  - apps/teacher
 dev_dependencies:
   flutter_lints: ^6.0.0

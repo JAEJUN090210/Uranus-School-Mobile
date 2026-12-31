@@ -9,6 +9,8 @@ export 'src/design/buttons.dart';
 export 'src/design/dialogs.dart';
 export 'src/design/fields.dart';
 export 'src/design/marks.dart';
+export 'src/design/nav_bar.dart';
+export 'src/design/pickers.dart';
 export 'src/design/pills.dart';
 export 'src/design/screen.dart';
 export 'src/design/theme.dart';
