@@ -20,7 +20,6 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.uranus.school.teacher"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
@@ -34,11 +33,21 @@ android {
         versionName = flutter.versionName
     }
 
+    // 배포용 서명 키의 위치. 없으면 이 컴퓨터에서 시험할 수 있게 개발용 키로 서명한다.
+    val keystore = System.getenv("URANUS_KEYSTORE")
+    if (keystore != null) {
+        signingConfigs.create("release") {
+            val password = System.getenv("URANUS_KEYSTORE_PASSWORD")
+            storeFile = file(keystore)
+            storePassword = password
+            keyAlias = "uranus"
+            keyPassword = password
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (keystore == null) "debug" else "release")
         }
     }
 }

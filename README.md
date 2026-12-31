@@ -28,13 +28,26 @@ flutter run
 
 ## 배포
 
-서버 주소가 앱 안에 들어가므로 반드시 정해야 합니다. `https://`만 쓸 수 있고, 정하지 않으면 앱이 켜지지 않습니다.
+버전 태그를 올리면 GitHub Actions(`release.yml`)가 서명한 APK 두 개를 만들어 GitHub Release의 초안에 올립니다. 초안을 확인하고 게시하면 사람들이 받을 수 있습니다.
 
-```powershell
-flutter build appbundle --dart-define=URANUS_API_URL=https://서버주소
-```
+1. 두 앱의 `pubspec.yaml`에서 `version`을 올려 `main`에 병합합니다. 태그와 다르면 빌드가 멈춥니다.
+2. `main`에서 태그를 올립니다.
 
-스토어에 올리려면 서명 키가 필요합니다. 지금은 개발용 키로 서명합니다. 서명 키와 비밀번호는 저장소에 넣지 않습니다.
+   ```powershell
+   git tag v0.1.0; git push origin v0.1.0
+   ```
+
+3. GitHub의 Releases에서 초안을 확인하고 게시합니다.
+
+- 서버 주소는 앱 안에 들어가며 `release.yml`의 `URANUS_API_URL`로 정합니다. `https://`만 쓸 수 있고, 정하지 않으면 앱이 켜지지 않습니다.
+- 앱의 빌드 번호는 작업이 실행된 횟수입니다. 새로 만든 APK의 번호가 늘 더 커서 이미 설치한 앱 위에 설치할 수 있습니다.
+- APK로 설치한 앱은 저절로 업데이트되지 않습니다. 새 APK를 받아 그 위에 설치합니다.
+
+### 서명 키
+
+- 서명 키(별칭 `uranus`)와 비밀번호는 저장소의 비밀 값 `ANDROID_KEYSTORE`(Base64)와 `ANDROID_KEYSTORE_PASSWORD`에 있습니다. 저장소에는 넣지 않습니다.
+- 서명 키를 잃어버리거나 바꾸면 이미 설치한 앱을 업데이트할 수 없습니다. 저장소 밖의 안전한 곳에도 보관합니다.
+- 이 컴퓨터에서 `flutter build apk --release`로 만들면 개발용 키로 서명합니다. 환경 변수 `URANUS_KEYSTORE`(파일 위치)와 `URANUS_KEYSTORE_PASSWORD`가 있으면 그 키를 씁니다.
 
 ## 학생용 앱
 
