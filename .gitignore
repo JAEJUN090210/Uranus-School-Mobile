@@ -1,0 +1,13 @@
+.dart_tool/
+.flutter-plugins-dependencies
+build/
+coverage/
+*.log
+*.iml
+.idea/
+.DS_Store
+
+# 서명 정보는 저장소에 넣지 않는다.
+key.properties
+*.jks
+*.keystore
