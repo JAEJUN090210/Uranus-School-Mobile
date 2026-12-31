@@ -34,7 +34,7 @@ Person _person(Object? json) {
   return (id: person['id'] as String, name: person['name'] as String);
 }
 
-/// 학교의 반, 교사, 교실. teacherId는 로그인한 사람의 교사 자료이고, 수업을 맡지 않은 관리자면 null이다.
+/// 학교의 반, 교사, 교실, 과목. teacherId는 로그인한 사람의 교사 자료이고, 수업을 맡지 않은 관리자면 null이다.
 class Directory {
   Directory.fromJson(Json json)
     : teacherId = json['teacherId'] as String?,
@@ -46,12 +46,19 @@ class Directory {
           ),
       ],
       teachers = (json['teachers'] as List).map(_person).toList(),
-      rooms = (json['rooms'] as List).map(_person).toList();
+      rooms = (json['rooms'] as List).map(_person).toList(),
+      // 예전에 저장한 답에는 과목이 없다.
+      subjects = (json['subjects'] as List? ?? const []).map(_person).toList();
 
   final String? teacherId;
   final List<({int grade, int number})> classes;
   final List<Person> teachers;
   final List<Person> rooms;
+  final List<Person> subjects;
+
+  /// 로그인한 교사의 이름. 수업을 맡지 않은 관리자면 null이다.
+  String? get teacherName =>
+      teachers.where((teacher) => teacher.id == teacherId).firstOrNull?.name;
 }
 
 /// 정한 날짜의 수업을 다른 교사가 대신한다.
@@ -100,12 +107,17 @@ class Makeup {
   final String? reason;
 }
 
-/// "3월 8일 월 1교시", 이어서 하면 "3월 8일 월 1~2교시".
-String placeOf(String date, int period, int length) {
+/// "3월 8일 월".
+String dateLabel(String date) {
   final at = DateTime.parse(date);
   final weekday = at.weekday <= days.length ? ' ${days[at.weekday - 1]}' : '';
+  return '${at.month}월 ${at.day}일$weekday';
+}
+
+/// "3월 8일 월 1교시", 이어서 하면 "3월 8일 월 1~2교시".
+String placeOf(String date, int period, int length) {
   final last = length > 1 ? '~${period + length - 1}' : '';
-  return '${at.month}월 ${at.day}일$weekday $period$last교시';
+  return '${dateLabel(date)} $period$last교시';
 }
 
 /// 교체하기 전의 수업 하나.
@@ -130,7 +142,7 @@ class Side {
   String get place => placeOf(date, period, length);
 }
 
-enum SwapStatus {
+enum RequestStatus {
   peerPending('PEER_PENDING', '상대 확인 대기', BadgeTone.warning),
   adminPending('ADMIN_PENDING', '관리자 승인 대기', BadgeTone.informative),
   applied('APPLIED', '반영됨', BadgeTone.positive),
@@ -139,7 +151,10 @@ enum SwapStatus {
   cancelled('CANCELLED', '취소됨', BadgeTone.neutral),
   expired('EXPIRED', '기한 지남', BadgeTone.neutral);
 
-  const SwapStatus(this.code, this.label, this.tone);
+  const RequestStatus(this.code, this.label, this.tone);
+
+  factory RequestStatus.of(Object? code) =>
+      values.firstWhere((status) => status.code == code);
 
   final String code;
   final String label;
@@ -152,23 +167,160 @@ enum SwapStatus {
 class Swap {
   Swap.fromJson(Json json)
     : id = json['id'] as String,
-      status = SwapStatus.values.firstWhere(
-        (status) => status.code == json['status'],
-      ),
+      status = RequestStatus.of(json['status']),
       requester = Side.fromJson(json['requester'] as Json),
       peer = Side.fromJson(json['peer'] as Json),
       reason = json['reason'] as String,
       note = json['note'] as String?,
+      createdAt = DateTime.parse(json['createdAt'] as String),
       expiresAt = DateTime.parse(json['expiresAt'] as String);
 
   final String id;
-  final SwapStatus status;
+  final RequestStatus status;
   final Side requester;
   final Side peer;
   final String reason;
 
   /// 거절, 반려, 취소한 이유.
   final String? note;
+  final DateTime createdAt;
+  final DateTime expiresAt;
+}
+
+enum ChangeKind {
+  swap('교체', 'swaps'),
+  substitution('대강', 'requests'),
+  makeup('보강', 'requests');
+
+  const ChangeKind(this.label, this.path);
+
+  final String label;
+
+  /// 답을 보낼 경로.
+  final String path;
+}
+
+/// 교사가 낸 대강이나 보강의 신청. 대강이면 requester가 빠지고, 보강이면 requester가 수업한다.
+class ChangeRequest {
+  ChangeRequest.fromJson(Json json)
+    : id = json['id'] as String,
+      kind = json['kind'] == 'MAKEUP'
+          ? ChangeKind.makeup
+          : ChangeKind.substitution,
+      status = RequestStatus.of(json['status']),
+      requester = _person(json['requester']),
+      substitute = json['substitute'] == null
+          ? null
+          : _person(json['substitute']),
+      date = json['date'] as String,
+      period = json['period'] as int,
+      length = json['length'] as int,
+      classes = (json['classes'] as List).join(', '),
+      lesson = json['lesson'] as String,
+      room = json['room'] as String?,
+      reason = json['reason'] as String,
+      note = json['note'] as String?,
+      createdAt = DateTime.parse(json['createdAt'] as String),
+      expiresAt = DateTime.parse(json['expiresAt'] as String);
+
+  final String id;
+  final ChangeKind kind;
+  final RequestStatus status;
+  final Person requester;
+
+  /// 대신할 교사. 보강이면 없다.
+  final Person? substitute;
+  final String date;
+  final int period;
+  final int length;
+  final String classes;
+  final String lesson;
+  final String? room;
+  final String reason;
+  final String? note;
+  final DateTime createdAt;
+  final DateTime expiresAt;
+
+  bool covers(String date, int period) =>
+      this.date == date &&
+      this.period <= period &&
+      period < this.period + length;
+}
+
+/// 한 목록에서 함께 보여주는 교체와 신청.
+class ChangeItem {
+  ChangeItem.ofSwap(Swap swap)
+    : id = swap.id,
+      kind = ChangeKind.swap,
+      status = swap.status,
+      requester = swap.requester.teacher,
+      peer = swap.peer.teacher,
+      sides = [
+        for (final side in [swap.requester, swap.peer])
+          (
+            title: '${side.teacher.name} ${side.lesson}',
+            place: '${side.classes} · ${side.place}',
+          ),
+      ],
+      details = {
+        '요청한 교사': _move(swap.requester, swap.peer),
+        '상대 교사': _move(swap.peer, swap.requester),
+      },
+      reason = swap.reason,
+      note = swap.note,
+      createdAt = swap.createdAt,
+      expiresAt = swap.expiresAt;
+
+  ChangeItem.ofRequest(ChangeRequest request)
+    : id = request.id,
+      kind = request.kind,
+      status = request.status,
+      requester = request.requester,
+      peer = request.substitute,
+      sides = [
+        (
+          title: '${request.requester.name} ${request.lesson}',
+          place:
+              '${request.classes} · ${placeOf(request.date, request.period, request.length)}',
+        ),
+        if (request.substitute case final substitute?)
+          (title: substitute.name, place: null),
+      ],
+      details = {
+        '수업':
+            '${request.classes} ${request.lesson}\n${placeOf(request.date, request.period, request.length)}',
+        if (request.substitute case final substitute?) ...{
+          '원래 교사': request.requester.name,
+          '대신할 교사': substitute.name,
+        } else ...{
+          '교사': request.requester.name,
+          '교실': request.room ?? '정하지 않음',
+        },
+      },
+      reason = request.reason,
+      note = request.note,
+      createdAt = request.createdAt,
+      expiresAt = request.expiresAt;
+
+  static String _move(Side side, Side other) =>
+      '${side.teacher.name} · ${side.classes} ${side.lesson}\n${side.place} → ${other.place}';
+
+  final String id;
+  final ChangeKind kind;
+  final RequestStatus status;
+  final Person requester;
+
+  /// 수락하거나 거절하는 교사. 보강이면 없다.
+  final Person? peer;
+
+  /// 목록에 적을 요청한 교사와 상대.
+  final List<({String title, String? place})> sides;
+
+  /// 이름과 내용.
+  final Map<String, String> details;
+  final String reason;
+  final String? note;
+  final DateTime createdAt;
   final DateTime expiresAt;
 }
 
@@ -212,28 +364,38 @@ class SwapOption {
 /// 오늘부터 이만큼 안의 수업만 교체할 수 있다.
 const swapWeeks = 4;
 
-/// 그 날 그 교시가 이미 시작했는지.
-bool isPast(Day day, int period, DateTime now) {
-  final startsAt = period <= day.periods.length
-      ? shortTime(day.periods[period - 1].startsAt)
-      : '00:00';
-  return !DateTime.parse('${day.date} $startsAt').isAfter(now);
-}
+bool hasStarted(String date, String startsAt, DateTime now) =>
+    !DateTime.parse('$date ${shortTime(startsAt)}').isAfter(now);
 
-/// 이동수업, 여러 교사가 함께하는 수업, 이미 바뀐 수업, 지났거나 4주가 넘는 수업은 교체할 수 없다.
+/// 그 날 그 교시가 이미 시작했는지.
+bool isPast(Day day, int period, DateTime now) => hasStarted(
+  day.date,
+  period <= day.periods.length ? day.periods[period - 1].startsAt : '00:00',
+  now,
+);
+
+/// 보강이거나 다른 교사 대신 하는 수업이 아닌, 내가 원래 맡은 수업인지.
+bool isOwn(Lesson lesson, String? name) =>
+    !lesson.makeup &&
+    lesson.sections.every(
+      (section) => section.originalTeachers?.contains(name) ?? true,
+    );
+
+/// 이동수업, 여러 교사가 함께하는 수업, 이미 바뀌었거나 일부를 삭제한 수업, 지났거나 4주가 넘는 수업은 교체할 수 없다.
 bool isSwappable(Day day, Lesson lesson, DateTime now) =>
     lesson.name == null &&
     lesson.classes.length == 1 &&
     lesson.sections.length == 1 &&
     lesson.sections.single.teachers.length == 1 &&
     changeOf(day, lesson, Whose.teacher) == null &&
+    !day.removed.any((item) => item.closure != null && item.id == lesson.id) &&
     !isPast(day, lesson.period, now) &&
     day.date.compareTo(moveWeek(dateOf(now), swapWeeks)) <= 0;
 
 /// 서버가 후보로 주지 않은 수업인 이유.
 String whyNot(Day day, Lesson lesson, Lesson mine, DateTime now) {
   if (isPast(day, lesson.period, now)) return '지난 수업';
-  if (lesson.makeup) return '보강';
+  if (lesson.makeup) return '교체할 수 없어요';
   if (lesson.classes.length > 1 || lesson.sections.length > 1) return '이동수업';
   final teachers = lesson.sections
       .expand((section) => section.originalTeachers ?? section.teachers)

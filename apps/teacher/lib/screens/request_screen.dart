@@ -4,7 +4,7 @@ import 'package:shared/shared.dart';
 import '../app.dart';
 import '../data/models.dart';
 import '../data/teacher.dart';
-import 'swap_messages.dart';
+import 'request_messages.dart';
 
 /// 요청에 할 수 있는 일. ask가 있으면 이유를 물은 뒤에 한다.
 enum _Action {
@@ -23,7 +23,7 @@ enum _Action {
     '/admin',
     'return',
     done: '요청을 반려했어요',
-    ask: (title: '요청을 반려할까요?', text: '두 선생님이 이유를 볼 수 있어요.'),
+    ask: (title: '요청을 반려할까요?', text: '요청과 관련된 선생님이 이유를 볼 수 있어요.'),
   ),
   undo(
     '되돌리기',
@@ -43,48 +43,49 @@ enum _Action {
 }
 
 /// 요청 하나의 내용과 지금 할 수 있는 일.
-class SwapScreen extends StatefulWidget {
-  const SwapScreen({super.key, required this.id});
+class RequestScreen extends StatefulWidget {
+  const RequestScreen({super.key, required this.id});
 
   final String id;
 
   @override
-  State<SwapScreen> createState() => _SwapScreenState();
+  State<RequestScreen> createState() => _RequestScreenState();
 }
 
-class _SwapScreenState extends State<SwapScreen> {
+class _RequestScreenState extends State<RequestScreen> {
   late final Session _session = TeacherScope.session(context);
   _Action? _running;
   String? _error;
 
-  Swap? _find() => [
-    ...?_session.swaps.data,
-    ...?_session.allSwaps?.data,
-  ].where((swap) => swap.id == widget.id).firstOrNull;
+  ChangeItem? _find() => [
+    ...?_session.myItems,
+    ...?_session.allItems,
+  ].where((item) => item.id == widget.id).firstOrNull;
 
   /// 먼저 적은 것일수록 덜 중요한 일이다.
-  List<_Action> _actions(Swap swap, DateTime now) {
+  List<_Action> _actions(ChangeItem item, DateTime now) {
     final teacherId = _session.directory.data?.teacherId;
     final admin = _session.me.admin;
-    final sent = swap.requester.teacher.id == teacherId;
-    if (swap.peer.teacher.id == teacherId &&
-        swap.status == SwapStatus.peerPending) {
+    final sent = teacherId != null && item.requester.id == teacherId;
+    if (item.peer?.id == teacherId &&
+        item.status == RequestStatus.peerPending) {
       return const [_Action.reject, _Action.accept];
     }
-    if (admin && swap.status == SwapStatus.adminPending) {
+    if (admin && item.status == RequestStatus.adminPending) {
       // 요청한 관리자가 직접 승인할 수도, 취소할 수도 있다.
       return [if (sent) _Action.withdraw, _Action.giveBack, _Action.approve];
     }
-    if (sent && swap.status.pending) return const [_Action.withdraw];
+    if (sent && item.status.pending) return const [_Action.withdraw];
     if (admin &&
-        swap.status == SwapStatus.applied &&
-        swap.expiresAt.isAfter(now)) {
+        item.kind == ChangeKind.swap &&
+        item.status == RequestStatus.applied &&
+        item.expiresAt.isAfter(now)) {
       return const [_Action.undo];
     }
     return const [];
   }
 
-  Future<void> _start(_Action action) async {
+  Future<void> _start(ChangeItem item, _Action action) async {
     if (_running != null) return;
     if (action.ask case final ask?) {
       await showSheet<void>(
@@ -93,7 +94,7 @@ class _SwapScreenState extends State<SwapScreen> {
           title: ask.title,
           text: ask.text,
           confirm: action.label,
-          onConfirm: (note) => _run(action, note),
+          onConfirm: (note) => _run(item, action, note),
         ),
       );
       return;
@@ -102,7 +103,7 @@ class _SwapScreenState extends State<SwapScreen> {
       _running = action;
       _error = null;
     });
-    final error = await _run(action);
+    final error = await _run(item, action);
     if (!mounted) return;
     setState(() {
       _running = null;
@@ -111,30 +112,30 @@ class _SwapScreenState extends State<SwapScreen> {
   }
 
   /// 하지 못했으면 이유를 돌려준다.
-  Future<String?> _run(_Action action, [String? note]) async {
+  Future<String?> _run(ChangeItem item, _Action action, [String? note]) async {
     try {
-      final saved = Swap.fromJson(
-        await _session.act(
-          'POST',
-          '${action.base}/swaps/${widget.id}/${action.path}',
-          note == null ? null : {'note': note},
-        ) as Json,
-      );
+      final saved = await _session.act(
+        'POST',
+        '${action.base}/${item.kind.path}/${item.id}/${action.path}',
+        note == null ? null : {'note': note},
+      ) as Json;
       if (!mounted) return null;
       showToast(
         context,
         action.done ??
             // 수락하거나 승인했는데 그사이 시간표가 바뀌었으면 서버가 취소한다.
-            switch (saved.status) {
-              SwapStatus.cancelled => '그사이 시간표가 바뀌어서 교체하지 못했어요',
-              SwapStatus.applied => '교체를 시간표에 반영했어요',
+            switch (RequestStatus.of(saved['status'])) {
+              RequestStatus.cancelled =>
+                '그사이 시간표가 바뀌어서 ${item.kind == ChangeKind.swap ? '교체하지' : '반영하지'} 못했어요',
+              RequestStatus.applied =>
+                '${item.kind == ChangeKind.swap ? '교체를' : '${item.kind.label}을'} 시간표에 반영했어요',
               _ => '수락했어요. 관리자가 승인하면 시간표에 반영돼요',
             },
       );
       return null;
     } on Object catch (error) {
       return messageOf(error, {
-        ...swapMessages,
+        ...requestMessages,
         // 되돌릴 때는 원래 시간에 새로 맡은 수업이 있어서 안 될 수 있다.
         if (action == _Action.undo)
           'NOT_SWAPPABLE': '원래 시간에 새로 맡은 수업이 있어서 되돌릴 수 없어요.',
@@ -145,24 +146,20 @@ class _SwapScreenState extends State<SwapScreen> {
   @override
   Widget build(BuildContext context) => NowBuilder(
     builder: (context, now) => ListenableBuilder(
-      listenable: Listenable.merge([
-        _session.swaps,
-        _session.allSwaps,
-        _session.directory,
-      ]),
+      listenable: _session.changes,
       builder: (context, _) {
-        final swap = _find();
+        final item = _find();
         return Screen(
           over: _session.me.school,
-          title: '수업 교체',
+          title: '교체·신청',
           actions: [
             AppButton('목록으로', onPressed: () => Navigator.of(context).pop()),
           ],
           children: [
             Panel(
-              children: swap == null
+              children: item == null
                   ? const [EmptyText('이제 볼 수 없는 요청이에요.')]
-                  : _content(swap, _actions(swap, now)),
+                  : _content(item, _actions(item, now)),
             ),
           ],
         );
@@ -170,42 +167,40 @@ class _SwapScreenState extends State<SwapScreen> {
     ),
   );
 
-  List<Widget> _content(Swap swap, List<_Action> actions) {
-    String describe(Side side, Side other) =>
-        '${side.teacher.name} · ${side.classes} ${side.lesson}\n${side.place} → ${other.place}';
-    return [
-      Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 12,
-        children: [
-          Semantics(header: true, child: Text('교체 내용', style: Fonts.t6Bold)),
-          Mark(swap.status.label, tone: swap.status.tone),
-        ],
-      ),
-      Details({
-        '요청한 교사': describe(swap.requester, swap.peer),
-        '상대 교사': describe(swap.peer, swap.requester),
-        '사유': swap.reason,
-        if (swap.note case final note? when note.isNotEmpty)
-          (swap.status == SwapStatus.cancelled ? '취소 이유' : '이유'): note,
-      }),
-      if (_error case final error?) Callout(error, tone: CalloutTone.critical),
-      if (actions.isNotEmpty)
-        ButtonRow([
-          for (final (index, action) in actions.indexed)
-            AppButton(
-              action.label,
-              size: actions.length > 2 ? ButtonSize.medium : ButtonSize.large,
-              tone: index > 0 && index == actions.length - 1
-                  ? ButtonTone.brand
-                  : ButtonTone.weak,
-              loading: _running == action,
-              onPressed: () => _start(action),
-            ),
-        ]),
-    ];
-  }
+  List<Widget> _content(ChangeItem item, List<_Action> actions) => [
+    Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 12,
+      children: [
+        Semantics(
+          header: true,
+          child: Text('${item.kind.label} 내용', style: Fonts.t6Bold),
+        ),
+        Mark(item.status.label, tone: item.status.tone),
+      ],
+    ),
+    Details({
+      ...item.details,
+      '사유': item.reason,
+      if (item.note case final note? when note.isNotEmpty)
+        (item.status == RequestStatus.cancelled ? '취소 이유' : '이유'): note,
+    }),
+    if (_error case final error?) Callout(error, tone: CalloutTone.critical),
+    if (actions.isNotEmpty)
+      ButtonRow([
+        for (final (index, action) in actions.indexed)
+          AppButton(
+            action.label,
+            size: actions.length > 2 ? ButtonSize.medium : ButtonSize.large,
+            tone: index > 0 && index == actions.length - 1
+                ? ButtonTone.brand
+                : ButtonTone.weak,
+            loading: _running == action,
+            onPressed: () => _start(item, action),
+          ),
+      ]),
+  ];
 }
 
 /// 이유를 적고 하는 일의 창. 하지 못하면 이유를 보여주고 닫지 않는다.

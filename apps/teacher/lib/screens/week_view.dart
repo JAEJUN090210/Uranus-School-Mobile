@@ -20,6 +20,7 @@ class WeekView extends StatefulWidget {
     this.tools = const [],
     this.empty,
     this.markOf,
+    this.emptyMarkOf,
     this.below,
   });
 
@@ -43,6 +44,7 @@ class WeekView extends StatefulWidget {
   /// 고를 수 있는 시간표가 없을 때의 안내.
   final Widget? empty;
   final LessonMark? Function(Day day, Lesson lesson)? markOf;
+  final LessonMark? Function(Day day, int period, String startsAt)? emptyMarkOf;
 
   /// 표 아래에 그 주에 맞춰 보여줄 내용.
   final Widget Function(String monday)? below;
@@ -168,6 +170,7 @@ class _WeekViewState extends State<WeekView> {
                   now: now,
                   // 연결이 끊겼으면 지난 내용으로 요청하지 못하게 한다.
                   markOf: error == null ? widget.markOf : null,
+                  emptyMarkOf: error == null ? widget.emptyMarkOf : null,
                 ),
             ],
           ],

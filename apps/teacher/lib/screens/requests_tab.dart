@@ -5,78 +5,85 @@ import 'package:shared/shared.dart';
 import '../app.dart';
 import '../data/models.dart';
 import 'home_screen.dart';
-import 'swap_messages.dart';
-import 'swap_screen.dart';
+import 'request_messages.dart';
+import 'request_screen.dart';
 import 'week_view.dart';
 
-/// 받은 요청과 보낸 요청. 관리자에게는 승인할 요청과 학교의 모든 교체도 보여준다.
-class SwapsTab extends StatelessWidget {
-  const SwapsTab({super.key, required this.frame});
+/// 교체, 대강, 보강의 요청. 관리자에게는 승인할 요청과 학교의 모든 요청도 보여준다.
+class RequestsTab extends StatelessWidget {
+  const RequestsTab({super.key, required this.frame});
 
   final Frame frame;
 
   @override
   Widget build(BuildContext context) {
     final session = TeacherScope.session(context);
-    final all = session.allSwaps;
+    final admin = session.me.admin;
     return ListenableBuilder(
-      listenable: Listenable.merge([session.swaps, all, session.directory]),
+      listenable: session.changes,
       builder: (context, _) {
         final teacherId = session.directory.data?.teacherId;
-        final mine = session.swaps.data;
-        final every = all?.data;
-        final error = session.swaps.error ?? all?.error;
-        final loaded = mine != null && (all == null || every != null);
-        List<Swap> only(List<Swap>? swaps, bool Function(Swap swap) test) =>
-            (swaps ?? const []).where(test).toList();
-        Widget section(String title, String empty, List<Swap> items) =>
-            _Section(title: title, empty: empty, items: items);
+        final mine = session.myItems;
+        final every = session.allItems;
+        final error = session.changesError;
+        final loaded = mine != null && (!admin || every != null);
+        Widget section(
+          String title,
+          String empty,
+          List<ChangeItem>? items,
+          bool Function(ChangeItem item) test,
+        ) => _Section(
+          title: title,
+          empty: empty,
+          items: (items ?? const []).where(test).toList(),
+        );
         return Screen(
           bar: frame.bar,
           nav: frame.nav,
-          title: '수업 교체',
+          title: '교체·신청',
           children: [
             if (error is Disconnection)
               Disconnected(
                 what: '요청을',
                 at: loaded ? session.swaps.receivedAt : null,
                 now: clock.now(),
-                retry: () async {
-                  await session.swaps.refresh();
-                  await all?.refresh();
-                },
+                retry: session.refreshChanges,
               )
             else if (error != null)
               Callout(
-                messageOf(error, swapMessages),
+                messageOf(error, requestMessages),
                 tone: CalloutTone.critical,
               ),
             if (!loaded && error == null) const Panel(children: [Loading()]),
             if (loaded) ...[
-              if (all != null)
+              if (admin)
                 section(
                   '승인할 요청',
                   '승인할 요청이 없어요.',
-                  only(every, (swap) => swap.status == SwapStatus.adminPending),
+                  every,
+                  (item) => item.status == RequestStatus.adminPending,
                 ),
               // 수업을 맡지 않은 관리자는 자신의 요청이 없다.
               if (teacherId != null) ...[
                 section(
                   '받은 요청',
                   '받은 요청이 없어요.',
-                  only(mine, (swap) => swap.peer.teacher.id == teacherId),
+                  mine,
+                  (item) => item.peer?.id == teacherId,
                 ),
                 section(
                   '보낸 요청',
-                  '내 시간표에서 수업을 누르면 교체를 요청할 수 있어요.',
-                  only(mine, (swap) => swap.requester.teacher.id == teacherId),
+                  '내 시간표에서 수업이나 빈칸을 누르면 교체, 대강, 보강을 신청할 수 있어요.',
+                  mine,
+                  (item) => item.requester.id == teacherId,
                 ),
               ],
-              if (all != null)
+              if (admin)
                 section(
-                  '학교의 다른 교체',
-                  '최근 4주 동안 교체가 없어요.',
-                  only(every, (swap) => swap.status != SwapStatus.adminPending),
+                  '학교의 다른 요청',
+                  '최근 4주 동안 다른 요청이 없어요.',
+                  every,
+                  (item) => item.status != RequestStatus.adminPending,
                 ),
             ],
           ],
@@ -95,7 +102,7 @@ class _Section extends StatelessWidget {
 
   final String title;
   final String empty;
-  final List<Swap> items;
+  final List<ChangeItem> items;
 
   @override
   Widget build(BuildContext context) => Panel(
@@ -106,41 +113,43 @@ class _Section extends StatelessWidget {
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final (index, swap) in items.indexed) ...[
+            for (final (index, item) in items.indexed) ...[
               if (index > 0)
                 const Divider(height: 1, color: Palette.strokeSubtle),
-              _item(context, swap),
+              _item(context, item),
             ],
           ],
         ),
     ],
   );
 
-  Widget _item(BuildContext context, Swap swap) => Semantics(
+  Widget _item(BuildContext context, ChangeItem item) => Semantics(
     button: true,
     child: InkWell(
       borderRadius: BorderRadius.circular(10),
       highlightColor: Palette.neutralWeak,
-      onTap: () => openScreen<void>(context, SwapScreen(id: swap.id)).ignore(),
+      onTap: () =>
+          openScreen<void>(context, RequestScreen(id: item.id)).ignore(),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 8,
           children: [
-            Mark(swap.status.label, tone: swap.status.tone),
-            for (final side in [swap.requester, swap.peer])
+            Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(item.kind.label, style: Fonts.t4Bold),
+                Mark(item.status.label, tone: item.status.tone),
+              ],
+            ),
+            for (final (:title, :place) in item.sides)
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Words(
-                    '${side.teacher.name} ${side.lesson}',
-                    style: Fonts.t4Bold,
-                  ),
-                  Words(
-                    '${side.classes} · ${side.place}',
-                    style: Fonts.t3.muted,
-                  ),
+                  Words(title, style: Fonts.t4Bold),
+                  if (place != null) Words(place, style: Fonts.t3.muted),
                 ],
               ),
           ],

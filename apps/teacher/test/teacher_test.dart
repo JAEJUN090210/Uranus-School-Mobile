@@ -54,6 +54,32 @@ Json swap(
   'createdAt': '2027-03-07T00:00:00Z',
   'expiresAt': expiresAt,
 };
+Json request(
+  String kind,
+  String status, {
+  String requester = 't1',
+  String? note,
+}) => {
+  'id': kind,
+  'kind': kind,
+  'status': status,
+  'requester': {'id': requester, 'name': requester == 't1' ? '이서연' : '김민수'},
+  'substitute': kind == 'MAKEUP'
+      ? null
+      : requester == 't1'
+      ? {'id': 't2', 'name': '김민수'}
+      : {'id': 't1', 'name': '이서연'},
+  'date': kind == 'MAKEUP' ? '2027-03-09' : '2027-03-08',
+  'period': kind == 'MAKEUP' ? 1 : 2,
+  'length': 1,
+  'classes': ['1-1'],
+  'lesson': '국어',
+  'room': null,
+  'reason': '학회',
+  'note': note,
+  'createdAt': '2027-03-08T00:00:00Z',
+  'expiresAt': '2027-03-08T10:00:00',
+};
 Json notice(String title, {bool mine = false, bool pinned = false}) => {
   'id': title,
   'title': '$title 안내',
@@ -73,6 +99,8 @@ Json notice(String title, {bool mine = false, bool pinned = false}) => {
 class School {
   List<Json> mine = [];
   List<Json> every = [];
+  List<Json> requests = [];
+  List<Json> everyRequest = [];
   List<Json> notices = [];
   List<Json> substitutions = [];
   List<Json> makeups = [];
@@ -87,6 +115,9 @@ class School {
   /// 교체에 답했을 때의 결과.
   Json Function(String action) result = (_) => swap('APPLIED');
 
+  /// 대강이나 보강을 신청하거나 답했을 때의 결과.
+  Json Function(String action) answer = (_) => request('MAKEUP', 'APPLIED');
+
   Object? respond(
     String method,
     String path,
@@ -100,6 +131,14 @@ class School {
     if (path == '/teacher/substitutions') return substitutions;
     if (path == '/teacher/makeups') return makeups;
     if (path == '/teacher/swaps/options') return options;
+    if (method == 'POST' && path.contains('/requests')) {
+      final saved = answer(path.split('/').last);
+      requests = [if (teacherId != null) saved];
+      if (everyRequest.isNotEmpty) everyRequest = [saved];
+      return saved;
+    }
+    if (path == '/teacher/requests') return requests;
+    if (path == '/admin/requests') return everyRequest;
     if (method == 'POST' && path.contains('/swaps')) {
       final saved = path == '/teacher/swaps'
           ? swap('PEER_PENDING', requester: lee, peer: kim)
@@ -269,7 +308,7 @@ void main() {
 
   run('쓰는 도중 로그인이 끝나면 이유를 알리고 받아 둔 내용을 지운다', (phone) async {
     await phone.signIn();
-    await phone.tap(menu('수업 교체'));
+    await phone.tap(menu('교체·신청'));
     phone.server.endSession();
     await phone.wait(const Duration(minutes: 5));
     expect(words('로그인이 끝났어요. 다시 로그인해 주세요.'), findsOneWidget);
@@ -315,7 +354,7 @@ void main() {
     final day = week.days.first;
     final mine = Lesson.fromJson(lesson('국', '이서연'));
     final now = DateTime(2027, 3, 8, 9, 10);
-    expect(whyNot(day, day.lessons.single, mine, now), '보강');
+    expect(whyNot(day, day.lessons.single, mine, now), '교체할 수 없어요');
     expect(isSwappable(day, day.lessons.single, now), isFalse);
   });
 
@@ -352,9 +391,9 @@ void main() {
     expect(words('국과목 1-1 · 체육대회'), findsOneWidget);
     expect(words('교실 정하지 않음'), findsOneWidget);
     expect(words('진도 보충'), findsOneWidget);
-    // 보강은 교체할 수 없다.
+    // 보강은 바꿀 수 없다.
     await phone.tap(words('월과목'));
-    expect(find.text('수업 교체 요청'), findsNothing);
+    expect(find.text('수업을 어떻게 바꿀까요?'), findsNothing);
     await phone.tap(menu('학교 시간표'));
     expect(words('수업 없음 · 재량휴업일'), findsOneWidget);
   });
@@ -380,7 +419,7 @@ void main() {
     await phone.signIn(admin: true);
     expect(menu('내 시간표'), findsNothing);
     expect(words('PC의 교사용 앱에서 할 수 있어요'), findsOneWidget);
-    await phone.tap(menu('수업 교체'));
+    await phone.tap(menu('교체·신청'));
     expect(find.text('승인할 요청'), findsOneWidget);
     expect(find.text('받은 요청'), findsNothing);
   });
@@ -388,6 +427,7 @@ void main() {
   run('내 수업을 누르고 바꿀 수업을 골라 요청한다', (phone) async {
     await phone.signIn();
     await phone.tap(words('월과목'));
+    await phone.tap(button('다른 선생님과 교체'));
     expect(find.text('수업 교체 요청'), findsOneWidget);
     expect(words('바꿀 내 수업'), findsOneWidget);
     expect(words('바꿀 수 있는 수업이 1개 있어요.'), findsOneWidget);
@@ -417,9 +457,123 @@ void main() {
     expect(words('교체 요청 중'), findsOneWidget);
   });
 
+  run('내 수업의 대강을 다른 선생님에게 부탁한다', (phone) async {
+    school.answer = (_) => request('SUBSTITUTION', 'PEER_PENDING');
+    await phone.signIn();
+    await phone.tap(words('월과목'));
+    await phone.tap(button('다른 선생님에게 대강 부탁'));
+    await phone.tap(button('신청하기'));
+    expect(words('대신할 교사를 골라 주세요.'), findsOneWidget);
+    expect(words('사유를 써 주세요.'), findsOneWidget);
+    await phone.tap(label(RegExp('^대신할 교사')));
+    expect(words('이서연'), findsNothing);
+    await phone.tap(words('김민수'));
+    await phone.type('사유', '학회');
+    phone.server.refuse['/teacher/requests/substitution'] = 'TEACHER_BUSY';
+    await phone.tap(button('신청하기'));
+    expect(words('같은 시간에 다른 수업이 있는 교사예요'), findsOneWidget);
+    phone.server.refuse.clear();
+    await phone.tap(button('신청하기'));
+    expect(find.text('김민수 선생님에게 대강을 부탁했어요'), findsOneWidget);
+    expect(phone.server.changes.last.body, {
+      'blockId': '월',
+      'date': '2027-03-08',
+      'substituteId': 't2',
+      'reason': '학회',
+    });
+    expect(words('대강 신청 중'), findsOneWidget);
+    await phone.tap(words('월과목'));
+    expect(find.text('수업을 어떻게 바꿀까요?'), findsNothing);
+  });
+
+  run('빈칸을 누르고 반의 시간표를 보면서 보강을 신청한다', (phone) async {
+    school.answer = (_) => request('MAKEUP', 'ADMIN_PENDING');
+    await phone.signIn();
+    // 이미 시작한 1교시는 누를 수 없다.
+    await phone.tap(find.text('1교시'));
+    expect(find.text('보강 신청'), findsNothing);
+    await phone.tap(label('화요일'));
+    await phone.tap(find.text('2교시'));
+    expect(words('학급을 고르면 시간표를 보여 드려요.'), findsOneWidget);
+    expect(label('날짜, 3월 9일 화'), findsOneWidget);
+    await phone.tap(label(RegExp('^학급')));
+    await phone.tap(words('1-1'));
+    expect(words('화과목'), findsOneWidget);
+    expect(words('고른 교시에 다른 수업이 있어요.'), findsOneWidget);
+    await phone.tap(button('신청하기'));
+    expect(phone.server.changes, isEmpty);
+    await phone.tap(label(RegExp('^시작 교시')));
+    expect(words('반 수업'), findsOneWidget);
+    await phone.tap(
+      find.descendant(of: find.byType(DialogBox), matching: words('1교시')),
+    );
+    expect(label('끝 교시, 1교시'), findsOneWidget);
+    // 2교시에 반 수업이 있어서 더 길게 할 수 없다.
+    await phone.tap(label(RegExp('^끝 교시')));
+    expect(
+      find.descendant(of: find.byType(DialogBox), matching: words('교시')),
+      findsNWidgets(2),
+    );
+    await phone.tap(
+      find.descendant(of: find.byType(DialogBox), matching: words('1교시')),
+    );
+    await phone.tap(label(RegExp('^과목')));
+    await phone.tap(words('국어'));
+    await phone.type('사유', '진도 보충');
+    await phone.tester.binding.handlePopRoute();
+    await phone.settle();
+    await phone.tap(button('계속 입력하기'));
+    await phone.tap(button('신청하기'));
+    expect(find.text('보강을 신청했어요. 관리자가 승인하면 시간표에 반영돼요'), findsOneWidget);
+    expect(phone.server.changes.single.body, {
+      'date': '2027-03-09',
+      'period': 1,
+      'length': 1,
+      'grade': 1,
+      'number': 1,
+      'subjectId': 'k',
+      'roomId': null,
+      'reason': '진도 보충',
+    });
+    // 보던 날로 돌아온다.
+    expect(words('보강 신청 중'), findsOneWidget);
+  });
+
+  run('부탁받은 대강을 수락하고, 관리자는 보강을 승인하지만 되돌리지는 않는다', (phone) async {
+    school
+      ..requests = [request('SUBSTITUTION', 'PEER_PENDING', requester: 't2')]
+      ..answer = (_) =>
+          request('SUBSTITUTION', 'ADMIN_PENDING', requester: 't2');
+    await phone.signIn();
+    expect(label('교체·신청, 답할 요청 1건'), findsOneWidget);
+    await phone.tap(menu('교체·신청'));
+    await phone.tap(words('김민수 국어'));
+    expect(find.text('대강 내용'), findsOneWidget);
+    await phone.tap(button('수락하기'));
+    expect(phone.server.changes.single.path, endsWith('/acceptance'));
+    expect(find.text('수락했어요. 관리자가 승인하면 시간표에 반영돼요'), findsOneWidget);
+    await phone.tap(button('목록으로'));
+
+    school
+      ..teacherId = null
+      ..requests = []
+      ..everyRequest = [request('MAKEUP', 'ADMIN_PENDING')]
+      ..answer = (_) => request('MAKEUP', 'APPLIED');
+    phone.tokens.value = null;
+    await phone.signIn(admin: true);
+    await phone.tap(menu('교체·신청'));
+    await phone.tap(words('이서연 국어'));
+    expect(words('정하지 않음'), findsOneWidget);
+    await phone.tap(button('승인하기'));
+    expect(phone.server.changes.last.path, '/admin/requests/MAKEUP/approval');
+    expect(find.text('보강을 시간표에 반영했어요'), findsOneWidget);
+    expect(button('되돌리기'), findsNothing);
+  });
+
   run('쓰던 내용이 있으면 뒤로 갈 때 먼저 묻는다', (phone) async {
     await phone.signIn();
     await phone.tap(words('월과목'));
+    await phone.tap(button('다른 선생님과 교체'));
     await phone.type('사유', '출장');
     await phone.tester.binding.handlePopRoute();
     await phone.settle();
@@ -437,8 +591,8 @@ void main() {
       ..mine = [swap('PEER_PENDING')]
       ..result = (_) => swap('ADMIN_PENDING');
     await phone.signIn();
-    expect(label('수업 교체, 답할 요청 1건'), findsOneWidget);
-    await phone.tap(menu('수업 교체'));
+    expect(label('교체·신청, 답할 요청 1건'), findsOneWidget);
+    await phone.tap(menu('교체·신청'));
     await phone.tap(words('김민수 화과목'));
     expect(words('3월 9일 화 2교시 → 3월 8일 월 2교시'), findsOneWidget);
     await phone.tap(button('수락하기'));
@@ -463,7 +617,7 @@ void main() {
       ..mine = [swap('PEER_PENDING')]
       ..result = (_) => swap('CANCELLED');
     await phone.signIn();
-    await phone.tap(menu('수업 교체'));
+    await phone.tap(menu('교체·신청'));
     await phone.tap(words('김민수 화과목'));
     await phone.tap(button('수락하기'));
     expect(find.text('그사이 시간표가 바뀌어서 교체하지 못했어요'), findsOneWidget);
@@ -476,7 +630,7 @@ void main() {
       ..result = (action) =>
           swap(action == 'approval' ? 'APPLIED' : 'CANCELLED');
     await phone.signIn(admin: true);
-    await phone.tap(menu('수업 교체'));
+    await phone.tap(menu('교체·신청'));
     await phone.tap(words('김민수 화과목'));
     expect(button('반려하기'), findsOneWidget);
     await phone.tap(button('승인하기'));
@@ -560,7 +714,7 @@ void main() {
       ..mine = [swap('PEER_PENDING')]
       ..notices = [notice('겨울방학 중 도서관 운영', mine: true)];
     await phone.signIn(admin: true);
-    for (final name in ['학교 시간표', '수업 교체', '공지']) {
+    for (final name in ['학교 시간표', '교체·신청', '공지']) {
       await phone.tap(menu(name));
     }
     await phone.tap(words('겨울방학'));
@@ -568,9 +722,18 @@ void main() {
     await phone.tester.binding.handlePopRoute();
     await phone.settle();
     await phone.tap(button('목록으로'));
-    await phone.tap(menu('수업 교체'));
+    await phone.tap(menu('교체·신청'));
     await phone.tap(words('김민수 화과목'));
     await phone.tap(button('거절하기'));
+    await phone.tap(button('그만두기'));
+    await phone.tap(button('목록으로'));
+    await phone.tap(menu('내 시간표'));
+    await phone.tap(label('화요일'));
+    await phone.tap(find.text('1교시'));
+    expect(find.text('보강 신청'), findsWidgets);
+    await phone.tap(label(RegExp('^학급')));
+    await phone.tap(words('1-1'));
+    await phone.tap(label(RegExp('^시작 교시')));
     expect(tester.takeException(), isNull);
   });
 

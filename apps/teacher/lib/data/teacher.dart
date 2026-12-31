@@ -254,6 +254,45 @@ class Session {
       ? _query('/admin/swaps', _swaps, save: false)
       : null;
 
+  static List<ChangeRequest> _requests(Object? json) => [
+    for (final item in json! as List) ChangeRequest.fromJson(item as Json),
+  ];
+
+  /// 내가 신청했거나 부탁받은 대강과 보강.
+  late final requests = _query('/teacher/requests', _requests, save: false);
+
+  /// 학교의 모든 대강과 보강의 신청. 관리자에게만 있다.
+  late final allRequests = me.admin
+      ? _query('/admin/requests', _requests, save: false)
+      : null;
+
+  /// 교체와 신청의 목록에 필요한 자료.
+  late final _changes = [swaps, requests, ?allSwaps, ?allRequests];
+  late final Listenable changes = Listenable.merge([..._changes, directory]);
+
+  Object? get changesError =>
+      _changes.map((query) => query.error).nonNulls.firstOrNull;
+
+  Future<void> refreshChanges() =>
+      Future.wait([for (final query in _changes) query.refresh()]);
+
+  /// 최근에 요청한 것부터 섞는다. 아직 다 받지 못했으면 null이다.
+  static List<ChangeItem>? _merge(
+    List<Swap>? swaps,
+    List<ChangeRequest>? requests,
+  ) => swaps == null || requests == null
+      ? null
+      : ([
+          ...swaps.map(ChangeItem.ofSwap),
+          ...requests.map(ChangeItem.ofRequest),
+        ]..sort((a, b) => b.createdAt.compareTo(a.createdAt)));
+
+  /// 내가 요청했거나 받은 교체와 신청.
+  List<ChangeItem>? get myItems => _merge(swaps.data, requests.data);
+
+  /// 학교의 모든 교체와 신청. 관리자에게만 있다.
+  List<ChangeItem>? get allItems => _merge(allSwaps?.data, allRequests?.data);
+
   /// target은 누구의 시간표인지 정한다. 비어 있으면 본인이다.
   LiveQuery<Week> openWeek(
     Map<String, String> target,
@@ -295,16 +334,15 @@ class Session {
   /// 내가 답해야 하는 요청의 수. 관리자는 승인할 요청도 센다.
   int get awaiting {
     final teacherId = directory.data?.teacherId;
-    final mine = swaps.data ?? const <Swap>[];
-    final all = allSwaps?.data ?? const <Swap>[];
-    return mine
-            .where(
-              (swap) =>
-                  swap.status == SwapStatus.peerPending &&
-                  swap.peer.teacher.id == teacherId,
-            )
-            .length +
-        all.where((swap) => swap.status == SwapStatus.adminPending).length;
+    final received = (myItems ?? const []).where(
+      (item) =>
+          item.status == RequestStatus.peerPending &&
+          item.peer?.id == teacherId,
+    );
+    final approving = (allItems ?? const []).where(
+      (item) => item.status == RequestStatus.adminPending,
+    );
+    return received.length + approving.length;
   }
 
   /// 마지막에 본 학교 시간표. "teacher|id"처럼 적는다.
