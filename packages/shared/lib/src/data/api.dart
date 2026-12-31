@@ -13,6 +13,11 @@ class Disconnection extends ApiError {
   const Disconnection();
 }
 
+/// 로그인이 끝나서 다시 로그인해야 한다.
+class SessionExpired extends ApiError {
+  const SessionExpired();
+}
+
 /// 서버가 요청을 거절했다.
 class Rejection extends ApiError {
   const Rejection(this.status, this.code, [this.message = '']);
@@ -31,6 +36,7 @@ const _messages = {
 String messageOf(Object error, [Map<String, String> codes = const {}]) =>
     switch (error) {
       Disconnection() => '서버에 연결할 수 없어요. 인터넷 연결을 확인하고 다시 시도해 주세요.',
+      SessionExpired() => '로그인이 끝났어요. 다시 로그인해 주세요.',
       Rejection(:final code, :final message) =>
         codes[code] ??
             _messages[code] ??
@@ -75,23 +81,23 @@ class StudentApi {
       path: '/api/v1/student$path',
       queryParameters: query.isEmpty ? null : query,
     );
-    final http.Response response;
-    try {
-      response = await _http
-          .get(uri, headers: {'x-school-code': schoolCode})
-          .timeout(_timeout);
-    } on TimeoutException {
-      throw const Disconnection();
-    } on Exception {
-      // 연결이 끊긴 방법에 따라 여러 종류의 예외가 나온다.
-      throw const Disconnection();
-    }
-    return readAnswer(response);
+    return exchange(_http.get(uri, headers: {'x-school-code': schoolCode}));
   }
 }
 
+/// 요청을 보내고 답을 읽는다. 연결이 끊긴 방법에 따라 여러 종류의 예외가 나오므로 하나로 모은다.
+Future<Object?> exchange(Future<http.Response> sending) async {
+  final http.Response response;
+  try {
+    response = await sending.timeout(_timeout);
+  } on Exception {
+    throw const Disconnection();
+  }
+  return _read(response);
+}
+
 /// 서버의 답을 읽는다. 거절했으면 예외를 던진다.
-Object? readAnswer(http.Response response) {
+Object? _read(http.Response response) {
   final text = utf8.decode(response.bodyBytes, allowMalformed: true);
   Object? body;
   try {

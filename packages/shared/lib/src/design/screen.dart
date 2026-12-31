@@ -19,75 +19,120 @@ class Screen extends StatelessWidget {
   const Screen({
     super.key,
     required this.title,
-    required this.over,
-    required this.actions,
+    this.over,
+    this.actions = const [],
+    this.guide,
+    this.bar,
+    this.nav,
+    this.scroll,
     required this.children,
   });
 
   final String title;
 
   /// 제목 위에 작게 적을 내용.
-  final String over;
+  final String? over;
+
+  /// 제목 아래에 적을 안내.
+  final String? guide;
+
+  /// 제목보다 위에 놓을 줄.
+  final Widget? bar;
+
+  /// 아래 메뉴.
+  final Widget? nav;
+  final ScrollController? scroll;
   final List<Widget> actions;
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: Palette.basement,
-    body: Column(
-      children: [
-        ColoredBox(
-          color: Palette.layer,
-          child: SafeArea(
-            bottom: false,
-            child: _centered(
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 16,
-                ),
-                child: Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 16,
-                  runSpacing: 8,
+  Widget build(BuildContext context) {
+    // 아래 메뉴가 있거나 글자가 크면 내용을 볼 자리가 좁으므로 제목도 함께 스크롤한다.
+    final flowing =
+        nav != null || MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final heading = Padding(
+      padding: EdgeInsets.fromLTRB(20, bar == null ? 16 : 4, 20, 16),
+      child: _heading(),
+    );
+    return Scaffold(
+      backgroundColor: Palette.basement,
+      bottomNavigationBar: nav,
+      body: Column(
+        children: [
+          ColoredBox(
+            color: Palette.layer,
+            child: SafeArea(
+              bottom: false,
+              child: _centered(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(over, style: Fonts.t4.muted),
-                        Semantics(
-                          header: true,
-                          child: Text(title, style: Fonts.screenTitle),
-                        ),
-                      ],
-                    ),
-                    Wrap(spacing: 8, runSpacing: 8, children: actions),
+                    if (bar case final bar?)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+                        child: bar,
+                      ),
+                    if (!flowing) heading,
                   ],
                 ),
               ),
             ),
           ),
-        ),
-        Expanded(
-          child: SingleChildScrollView(
-            child: SafeArea(
-              top: false,
-              child: _centered(
-                Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 16,
-                    children: children,
+          Expanded(
+            child: SingleChildScrollView(
+              controller: scroll,
+              child: Column(
+                children: [
+                  if (flowing)
+                    ColoredBox(color: Palette.layer, child: _centered(heading)),
+                  SafeArea(
+                    top: false,
+                    child: _centered(
+                      Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 16,
+                          children: children,
+                        ),
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
             ),
           ),
-        ),
-      ],
-    ),
+        ],
+      ),
+    );
+  }
+
+  Widget _heading() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 12,
+    children: [
+      Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 16,
+        runSpacing: 8,
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (over case final over?) Text(over, style: Fonts.t4.muted),
+              Semantics(
+                header: true,
+                child: Text(title, style: Fonts.screenTitle),
+              ),
+            ],
+          ),
+          if (actions.isNotEmpty)
+            Wrap(spacing: 8, runSpacing: 8, children: actions),
+        ],
+      ),
+      if (guide case final guide?) Words(guide, style: Fonts.t4.muted),
+    ],
   );
 }
 

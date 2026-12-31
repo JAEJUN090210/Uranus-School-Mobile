@@ -9,17 +9,17 @@ import 'store.dart';
 const _checkEvery = Duration(minutes: 5);
 
 /// 저장해 둔 내용을 먼저 보여주고, 앱으로 돌아올 때와 5분마다 바뀌었는지 확인한다.
-/// 받을 때마다 다시 저장하므로 연결이 끊겨도 마지막 내용을 볼 수 있다.
+/// 받을 때마다 다시 저장하므로 연결이 끊겨도 마지막 내용을 볼 수 있다. [saved]가 없으면 열려 있는 동안만 기억한다.
 class LiveQuery<T> extends ChangeNotifier {
   LiveQuery({
     required this.name,
-    required this.saved,
+    this.saved,
     required this.fetch,
     required this.read,
     this.isFinal,
     this.onChanged,
   }) {
-    final last = saved.load(name);
+    final last = saved?.load(name);
     if (last != null) {
       try {
         _keep(last.json, last.at);
@@ -34,7 +34,7 @@ class LiveQuery<T> extends ChangeNotifier {
 
   /// 저장할 때 쓰는 이름.
   final String name;
-  final SavedAnswers saved;
+  final SavedAnswers? saved;
   final Future<Object?> Function() fetch;
   final T Function(Object? json) read;
 
@@ -81,7 +81,7 @@ class LiveQuery<T> extends ChangeNotifier {
       final before = _text;
       _keep(json, clock.now());
       error = null;
-      saved.save(name, json);
+      saved?.save(name, json);
       if (before != null && before != _text) onChanged?.call();
     } on Object catch (reason) {
       if (_disposed) return;

@@ -3,7 +3,22 @@ import 'package:material_ui/material_ui.dart';
 import 'tokens.dart';
 import 'words.dart';
 
-enum BadgeTone { neutral, brand, solid }
+enum BadgeTone {
+  neutral(Palette.neutralWeak, Palette.fgMuted),
+  brand(Palette.brandWeak, Palette.fgBrandContrast),
+
+  /// 교체나 보강으로 바뀐 수업.
+  changed(Palette.fgBrand, Palette.white),
+  warning(Palette.warningWeak, Palette.fgWarningContrast),
+  informative(Palette.informativeWeak, Palette.fgInformativeContrast),
+  positive(Palette.positiveWeak, Palette.fgPositiveContrast),
+  critical(Palette.criticalWeak, Palette.fgCriticalContrast);
+
+  const BadgeTone(this.background, this.text);
+
+  final Color background;
+  final Color text;
+}
 
 /// 작은 표시. 색만으로 알리지 않도록 늘 글자가 있다.
 class Mark extends StatelessWidget {
@@ -14,19 +29,14 @@ class Mark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (background, text) = switch (tone) {
-      BadgeTone.neutral => (Palette.neutralWeak, Palette.fgMuted),
-      BadgeTone.brand => (Palette.brandWeak, Palette.fgBrandContrast),
-      BadgeTone.solid => (Palette.neutralMuted, Palette.white),
-    };
-    final style = tone == BadgeTone.solid ? Fonts.badgeBold : Fonts.badge;
+    final style = tone == BadgeTone.changed ? Fonts.badgeBold : Fonts.badge;
     return Container(
       padding: const EdgeInsets.fromLTRB(6, 2, 6, 3),
       decoration: BoxDecoration(
-        color: background,
+        color: tone.background,
         borderRadius: BorderRadius.circular(4),
       ),
-      child: Text(label, style: style.tint(text)),
+      child: Text(label, style: style.tint(tone.text)),
     );
   }
 }

@@ -298,23 +298,8 @@ String? emptyWeekReason(Week week) {
   return reasons.length == 1 ? reasons.first : null;
 }
 
-/// 서버는 초가 0이면 09:00처럼 줄여 보낼 수 있다.
-String _full(String time) => time.length == 5 ? '$time:00' : time;
-
 /// 09:00:00을 09:00으로 적는다.
 String shortTime(String time) => time.substring(0, min(5, time.length));
-
-/// 지금 진행 중인 교시. 쉬는 시간이거나 오늘이 아니면 null이다.
-int? periodNow(Day day, DateTime now) {
-  if (day.date != dateOf(now)) return null;
-  final time = '${_two(now.hour)}:${_two(now.minute)}:${_two(now.second)}';
-  final index = day.periods.indexWhere(
-    (period) =>
-        _full(period.startsAt).compareTo(time) <= 0 &&
-        time.compareTo(_full(period.endsAt)) < 0,
-  );
-  return index < 0 ? null : index + 1;
-}
 
 /// 받은 시각. 오늘이면 시각만, 아니면 날짜도 적는다.
 String receivedAt(DateTime at, DateTime now) {

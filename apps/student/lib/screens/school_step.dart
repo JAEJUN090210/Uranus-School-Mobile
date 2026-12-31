@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared/shared.dart';
 
@@ -81,37 +80,12 @@ class _SchoolStepState extends State<SchoolStep> {
           autofocus: true,
           maxLength: 8,
           capitalization: TextCapitalization.characters,
-          formatters: [_CodeFormatter()],
-          description: '이름이나 학번은 필요하지 않아요.',
+          formatters: [CodeFormatter()],
           error: _error,
           onChanged: (_) => setState(() => _error = null),
           onSubmitted: _submit,
         ),
       ],
-    );
-  }
-}
-
-/// 학교 코드에 쓰는 영문 대문자와 숫자만 남긴다.
-class _CodeFormatter extends TextInputFormatter {
-  @override
-  TextEditingValue formatEditUpdate(
-    TextEditingValue oldValue,
-    TextEditingValue newValue,
-  ) {
-    final text = newValue.text
-        .replaceAll(RegExp('[^A-Za-z0-9]'), '')
-        .toUpperCase();
-    if (text == newValue.text) return newValue;
-    // 지운 글자만큼 커서를 앞으로 옮긴다.
-    final offset =
-        (newValue.selection.end - (newValue.text.length - text.length)).clamp(
-          0,
-          text.length,
-        );
-    return TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: offset),
     );
   }
 }
