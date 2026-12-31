@@ -36,6 +36,7 @@ class DayList extends StatefulWidget {
     required this.now,
     this.start,
     this.markOf,
+    this.emptyMarkOf,
   });
 
   final Week week;
@@ -45,6 +46,9 @@ class DayList extends StatefulWidget {
   /// 처음에 보여줄 날. 없으면 이번 주는 오늘, 다른 주는 월요일이다.
   final String? start;
   final LessonMark? Function(Day day, Lesson lesson)? markOf;
+
+  /// 수업이 없는 교시에 더할 표시. 이것이 있으면 그 날 수업이 모두 끝난 뒤의 교시도 보여준다.
+  final LessonMark? Function(Day day, int period, String startsAt)? emptyMarkOf;
 
   @override
   State<DayList> createState() => _DayListState();
@@ -98,8 +102,11 @@ class _DayListState extends State<DayList> {
 
   List<Widget> _rows(Day day, Whose view) {
     final vacant = vacancies(day, view);
+    final periods = widget.emptyMarkOf == null
+        ? day.periods
+        : longestPeriods(widget.week);
     final rows = <Widget>[];
-    for (var period = 1; period <= day.periods.length; period++) {
+    for (var period = 1; period <= periods.length; period++) {
       final lesson = day.lessons
           .where((item) => item.covers(period))
           .firstOrNull;
@@ -107,20 +114,29 @@ class _DayListState extends State<DayList> {
       if (lesson != null && lesson.period != period) continue;
       final last = (period + (lesson?.length ?? 1) - 1).clamp(
         period,
-        day.periods.length,
+        periods.length,
       );
+      final gone = vacant
+          .where((item) => item.period == period)
+          .map((item) => item.note)
+          .firstOrNull;
       rows.add(
         _Row(
           period: last > period ? '$period~$last교시' : '$period교시',
           time:
-              '${shortTime(day.periods[period - 1].startsAt)} ~ ${shortTime(day.periods[last - 1].endsAt)}',
+              '${shortTime(periods[period - 1].startsAt)} ~ ${shortTime(periods[last - 1].endsAt)}',
           text: lesson == null ? null : textOf(lesson, view),
           change: lesson == null ? null : changeOf(day, lesson, view),
-          gone: vacant
-              .where((item) => item.period == period)
-              .map((item) => item.note)
-              .firstOrNull,
-          mark: lesson == null ? null : widget.markOf?.call(day, lesson),
+          gone: gone,
+          mark: lesson != null
+              ? widget.markOf?.call(day, lesson)
+              : gone == null
+              ? widget.emptyMarkOf?.call(
+                  day,
+                  period,
+                  periods[period - 1].startsAt,
+                )
+              : null,
         ),
       );
     }
@@ -235,6 +251,8 @@ class _Row extends StatelessWidget {
               Text('수업 없음', style: _tint(Fonts.t5, muted: true)),
               if (gone case final gone?)
                 Words(gone, style: _tint(Fonts.t3, muted: true)),
+              if (mark?.note case final note?)
+                Words(note, style: _tint(Fonts.t3Bold)),
             ]
           : [
               Wrap(

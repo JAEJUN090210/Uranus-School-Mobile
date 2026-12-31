@@ -6,7 +6,7 @@ import '../app.dart';
 import '../data/models.dart';
 import '../data/teacher.dart';
 import '../leave_guard.dart';
-import 'swap_messages.dart';
+import 'request_messages.dart';
 import 'week_view.dart';
 
 /// 우리 반 시간표에서 바꿀 수업을 고르고, 사유를 적어 상대 교사에게 요청한다.
@@ -98,7 +98,7 @@ class _SwapRequestScreenState extends State<SwapRequestScreen> {
       if (!mounted) return;
       setState(() {
         _pending = false;
-        _error = messageOf(error, swapMessages);
+        _error = messageOf(error, requestMessages);
       });
     }
   }
@@ -178,7 +178,7 @@ class _SwapRequestScreenState extends State<SwapRequestScreen> {
             ),
             if (error != null)
               Callout(
-                messageOf(error, swapMessages),
+                messageOf(error, requestMessages),
                 tone: CalloutTone.critical,
               ),
             if (week == null)

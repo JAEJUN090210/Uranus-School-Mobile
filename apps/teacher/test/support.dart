@@ -285,4 +285,7 @@ Json directory({String? teacherId = 't1'}) => {
   'rooms': [
     {'id': 'r1', 'name': '과학실'},
   ],
+  'subjects': [
+    {'id': 'k', 'name': '국어'},
+  ],
 };

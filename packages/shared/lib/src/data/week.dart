@@ -338,6 +338,14 @@ String? emptyReason(Day day) {
   return null;
 }
 
+/// 가장 늦게 끝나는 날의 교시 시각.
+List<({String startsAt, String endsAt})> longestPeriods(Week week) =>
+    week.days.fold(
+      const [],
+      (longest, day) =>
+          day.periods.length > longest.length ? day.periods : longest,
+    );
+
 /// 닷새 모두 같은 이유로 비어 있으면 그 이유.
 String? emptyWeekReason(Week week) {
   final reasons = week.days.map(emptyReason).toSet();
