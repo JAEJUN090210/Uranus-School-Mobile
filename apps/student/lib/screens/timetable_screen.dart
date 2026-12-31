@@ -197,7 +197,7 @@ class _TimetableScreenState extends State<TimetableScreen> {
               DayList(
                 key: ValueKey(monday),
                 week: mine,
-                view: Whose.schoolClass,
+                view: Whose.student,
                 now: now,
               ),
           ],

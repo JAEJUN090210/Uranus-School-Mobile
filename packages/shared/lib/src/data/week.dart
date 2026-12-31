@@ -149,12 +149,14 @@ class Section {
   /// 그 날 실제로 수업하는 교사.
   final List<String> teachers;
 
-  /// 보강이면 원래 담당 교사. 학생에게 이름을 숨기는 학교면 비어 있다.
+  /// 대강이면 원래 담당 교사. 학생에게 이름을 숨기는 학교면 비어 있다.
   final List<String>? originalTeachers;
 }
 
 /// 누구의 시간표인지. 칸에 적는 내용이 달라진다.
-enum Whose { schoolClass, teacher, room }
+///
+/// student는 학생이 보는 학급 시간표이다. 무엇이 어떻게 바뀌었는지는 교사에게만 자세히 보여준다.
+enum Whose { schoolClass, teacher, room, student }
 
 String _two(int value) => value.toString().padLeft(2, '0');
 
@@ -195,7 +197,7 @@ typedef LessonText = ({String title, List<String> lines});
 LessonText textOf(Lesson lesson, Whose view) {
   final subjects = _unique(lesson.sections.map((section) => section.subject));
   final name = lesson.name;
-  if (view == Whose.schoolClass && name != null) {
+  if ((view == Whose.schoolClass || view == Whose.student) && name != null) {
     return (title: name, lines: [subjects]);
   }
   final classes = lesson.classes.join(', ');
@@ -204,7 +206,7 @@ LessonText textOf(Lesson lesson, Whose view) {
     lesson.sections.expand((section) => section.teachers),
   );
   final lines = switch (view) {
-    Whose.schoolClass => [teachers, rooms],
+    Whose.schoolClass || Whose.student => [teachers, rooms],
     Whose.teacher => [classes, rooms],
     Whose.room => [classes, teachers],
   };
@@ -221,7 +223,7 @@ String _timeLabel(Moved time, String from) {
   return '${sameMonth ? '' : '${date.month}월 '}${date.day}일 ${time.period}교시';
 }
 
-/// label은 "보강", "교체", "교체·보강" 중 하나이고, note는 바뀌기 전의 내용이다.
+/// label은 "대강", "교체", "교체·대강" 중 하나이고, note는 바뀌기 전의 내용이다.
 typedef Change = ({String label, String note});
 
 /// 이 날만 바뀐 수업이면 무엇이 바뀌었는지.
@@ -232,6 +234,7 @@ Change? changeOf(Day day, Lesson lesson, Whose view) {
   ];
   final from = lesson.movedFrom;
   if (from == null && substituted.isEmpty) return null;
+  if (view == Whose.student) return (label: '교체', note: '');
   final notes = <String>[];
   if (from != null) {
     // 학급에서는 그 자리에 있던 수업이, 교사와 교실에서는 언제 하던 수업인지가 궁금하다.
@@ -257,10 +260,10 @@ Change? changeOf(Day day, Lesson lesson, Whose view) {
   }
   return (
     label: from == null
-        ? '보강'
+        ? '대강'
         : substituted.isEmpty
         ? '교체'
-        : '교체·보강',
+        : '교체·대강',
     note: notes.join(', '),
   );
 }
@@ -278,9 +281,10 @@ List<Vacancy> vacancies(Day day, Whose view) => [
           if (view == Whose.teacher) lesson.classes.join(', '),
         ].where((part) => part.isNotEmpty).join(' '),
         note: switch (lesson.movedTo) {
+          _ when view == Whose.student => '교체',
           final Moved to => '${_timeLabel(to, day.date)}로 옮김',
           null =>
-            '${_unique(lesson.sections.expand((section) => section.teachers))} 보강',
+            '${_unique(lesson.sections.expand((section) => section.teachers))} 대강',
         },
       ),
 ];

@@ -266,7 +266,7 @@ class Session {
     onChanged: onChanged,
   );
 
-  /// 로그인한 교사가 빠지거나 대신하는 그 주의 보강.
+  /// 로그인한 교사가 빠지거나 대신하는 그 주의 대강.
   LiveQuery<List<Substitution>> openSubstitutions(String monday) => _query(
     '/teacher/substitutions',
     (json) => [

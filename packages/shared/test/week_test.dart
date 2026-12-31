@@ -84,20 +84,20 @@ void main() {
     expect(emptyReason(day()), isNull);
   });
 
-  test('보강과 교체를 바뀌기 전의 내용과 함께 알려준다', () {
+  test('대강과 교체를 바뀌기 전의 내용과 함께 알려준다', () {
     final substituted = lesson(
       sections: [
         section(teachers: ['김민수'], original: ['이서연']),
       ],
     );
     expect(changeOf(day(), substituted, Whose.schoolClass), (
-      label: '보강',
+      label: '대강',
       note: '원래 이서연',
     ));
     final hidden = lesson(
       sections: [section(teachers: [], original: [])],
     );
-    expect(changeOf(day(), hidden, Whose.schoolClass), (label: '보강', note: ''));
+    expect(changeOf(day(), hidden, Whose.schoolClass), (label: '대강', note: ''));
 
     final came = lesson(period: 2, from: (date: '2027-04-02', period: 1));
     final left = lesson(
@@ -116,6 +116,13 @@ void main() {
 
     final vacant = vacancies(day(removed: [left]), Whose.schoolClass).single;
     expect((vacant.title, vacant.note), ('수학', '9일 1교시로 옮김'));
+
+    // 학생에게는 모두 교체라고만 알린다.
+    const brief = (label: '교체', note: '');
+    expect(changeOf(day(), substituted, Whose.student), brief);
+    expect(changeOf(both, came, Whose.student), brief);
+    expect(changeOf(day(), lesson(), Whose.student), isNull);
+    expect(vacancies(day(removed: [left]), Whose.student).single.note, '교체');
   });
 
   test('받은 시각은 오늘이면 시각만 적는다', () {

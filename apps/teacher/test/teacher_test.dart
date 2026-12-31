@@ -273,7 +273,7 @@ void main() {
     expect(phone.store.keys, ['teacher-school-code']);
   });
 
-  run('바뀐 수업을 눈에 띄게 하고, 보강과 그 사유를 보여준다', (phone) async {
+  run('바뀐 수업을 눈에 띄게 하고, 대강과 그 사유를 보여준다', (phone) async {
     school
       ..own = weekOf([
         lesson('월', '이서연', original: ['박지훈']),
@@ -294,7 +294,7 @@ void main() {
       ];
     await phone.signIn();
     expect(
-      find.descendant(of: find.byType(DayList), matching: find.text('보강')),
+      find.descendant(of: find.byType(DayList), matching: find.text('대강')),
       findsOneWidget,
     );
     expect(words('원래 박지훈'), findsOneWidget);
