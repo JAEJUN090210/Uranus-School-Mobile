@@ -1,0 +1,61 @@
+name: Release
+
+# v0.1.0 같은 태그를 올리면 서명한 APK를 만들어 GitHub Release의 초안에 올린다. 초안을 게시해야 사람들이 받을 수 있다.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  FLUTTER_VERSION: 3.50.4
+  URANUS_API_URL: https://uranus-server.isdevj.kr
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: 버전과 서명 키 확인
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          for app in student teacher; do
+            grep -qE "^version: ${version//./\\.}\+" "apps/$app/pubspec.yaml" || {
+              echo "::error::apps/$app/pubspec.yaml의 버전이 태그($version)와 다릅니다."; exit 1; }
+          done
+          [ -n "$KEYSTORE" ] || { echo "::error::ANDROID_KEYSTORE가 없습니다."; exit 1; }
+          echo "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/release.keystore"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+      - name: Flutter 설치
+        run: |
+          git clone --quiet --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter --disable-analytics
+      - run: flutter pub get --enforce-lockfile
+      - name: APK 만들기
+        env:
+          URANUS_KEYSTORE: ${{ runner.temp }}/release.keystore
+          URANUS_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          mkdir release
+          for app in student teacher; do
+            # 나중에 만든 APK의 번호가 더 커야 이미 설치한 앱 위에 설치할 수 있다.
+            (cd "apps/$app" && flutter build apk --release --target-platform android-arm,android-arm64 \
+              --build-number="$GITHUB_RUN_NUMBER" --dart-define=URANUS_API_URL="$URANUS_API_URL")
+            mv "apps/$app/build/app/outputs/flutter-apk/app-release.apk" "release/uranus-school-${app}_$VERSION.apk"
+          done
+      - name: 초안 만들기
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" release/*.apk --draft --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
+      - name: 서명 키 지우기
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.keystore"
